@@ -89,7 +89,7 @@ yt-summarizer/
 ├── frontend/                # React + TypeScript + Vite
 │   └── src/
 │       ├── api.ts           # Typed fetch wrappers
-│       └── pages/           # Home, Processing, Result, History
+│       └── pages/           # Home, Processing, Result, History, Settings
 ├── data/
 │   ├── db/                  # SQLite database
 │   └── www.youtube.com_cookies.txt  # YouTube cookies (gitignored)
@@ -108,5 +108,11 @@ yt-summarizer/
 | GET | `/api/health` | Backend + Ollama status |
 | GET | `/api/history` | Paginated processing history |
 | DELETE | `/api/result/{video_id}` | Delete video and all its data |
+| GET | `/api/settings` | All settings (app + pipeline stages) |
+| PUT | `/api/settings/app` | Save app settings (Ollama URL, paths) |
+| PUT | `/api/settings/{stage}` | Save pipeline settings (model, prompts) |
+| DELETE | `/api/settings/{stage}` | Reset stage to defaults |
+| GET | `/api/models` | Available Ollama models |
+| POST | `/api/settings/upload-cookies` | Upload YouTube cookies file |
 
 ---
