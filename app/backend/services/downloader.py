@@ -90,6 +90,20 @@ def find_download(video_id: str, folder: str | None = None) -> Path | None:
     return max(found, key=lambda p: p.stat().st_mtime) if found else None
 
 
+def list_finals(folder: str | None = None) -> list[dict]:
+    """Every finished file in the downloads folder, as {"name", "video_id", "size"} sorted by name. Only names that are exactly
+    <id>.<ext> with a finished-file extension count: fragments, .part / .ytdl files and anything else in the folder are ignored."""
+    root = Path(folder or downloads_dir())
+    if not root.is_dir():
+        return []
+    found = []
+    for p in sorted(root.iterdir(), key=lambda q: q.name):
+        video_id = p.name.rpartition(".")[0]
+        if p.is_file() and is_final_name(video_id, p.name):
+            found.append({"name": p.name, "video_id": video_id, "size": p.stat().st_size})
+    return found
+
+
 def remove_leftovers(video_id: str, keep: set[str] | frozenset[str] = frozenset(), folder: str | None = None) -> list[str]:
     """Delete every file of this video in the downloads folder (<id>.*: the file, .f<digits>. fragments, .part, .ytdl ...) except the
     names in `keep`. Returns the names removed. Only names that start with "<id>." are touched."""

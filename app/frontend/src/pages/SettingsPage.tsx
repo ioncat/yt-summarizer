@@ -10,6 +10,7 @@ import { ModelOnlyPanel } from '../components/settings/ModelOnlyPanel'
 import { StagePanel } from '../components/settings/StagePanel'
 import { SttPanel } from '../components/settings/SttPanel'
 import { FileStoragePanel } from '../components/settings/FileStoragePanel'
+import { DownloadsStoragePanel } from '../components/settings/DownloadsStoragePanel'
 import { ConnectionsPanel } from '../components/settings/ConnectionsPanel'
 
 // ---------------------------------------------------------------------------
@@ -284,7 +285,10 @@ export default function SettingsPage() {
 
           {/* File Storage */}
           {activeTab === 'storage' && (
-            <FileStoragePanel initial={appSettings} />
+            <div className="space-y-6">
+              <FileStoragePanel initial={appSettings} />
+              <DownloadsStoragePanel />
+            </div>
           )}
 
           {/* Connections */}

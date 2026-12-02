@@ -46,12 +46,23 @@ vi.mock('../api', () => ({
   updateYtdlp: vi.fn(),
   getStorageInfo: vi.fn(),
   clearUploads: vi.fn(),
+  getDownloadsStorage: vi.fn(),
+  deleteDownloadedFile: vi.fn(),
+  clearDownloads: vi.fn(),
   getMcpStatus: vi.fn(),
   mcpConnect: vi.fn(),
   mcpDisconnect: vi.fn(),
 }))
 
 const m = vi.mocked(api)
+
+const DOWNLOADS = {
+  file_count: 2, total_mb: 3.5,
+  files: [
+    { name: 'aaaaaaaaaaa.mp4', video_id: 'aaaaaaaaaaa', size: 2 * 1024 * 1024, link: '/api/downloads/aaaaaaaaaaa' },
+    { name: 'bbbbbbbbbbb.mp3', video_id: 'bbbbbbbbbbb', size: 1536 * 1024, link: null },
+  ],
+}
 
 async function renderPage() {
   render(<SettingsPage />)
@@ -80,6 +91,7 @@ describe('SettingsPage', () => {
     ] as never)
     m.getYtdlpVersion.mockResolvedValue({ version: '2025.1.1', update_status: 'idle', new_version: null, update_error: null } as never)
     m.getYtdlpLatestVersion.mockResolvedValue({ latest: '2025.1.1' } as never)
+    m.getDownloadsStorage.mockResolvedValue(DOWNLOADS as never)
     m.getStorageInfo.mockResolvedValue({ file_count: 3, total_mb: 12.5, auto_delete: false, auto_delete_mode: 'immediate', auto_delete_days: '7' } as never)
     m.getMcpStatus.mockResolvedValue({ status: 'not_connected', config_paths: [], manual_config: null } as never)
     m.saveAppSettings.mockResolvedValue(appSettings as never)
@@ -202,6 +214,42 @@ describe('SettingsPage', () => {
       upload_auto_delete_mode: 'immediate',
       upload_auto_delete_days: '7',
     }))
+  })
+
+  it('File Storage tab: the Downloads storage card lists the files with a link only where one is served', async () => {
+    await renderPage()
+    await openTab('File Storage')
+    await screen.findByText('Downloads Storage')
+    const withLink = await screen.findByRole('link', { name: 'aaaaaaaaaaa.mp4' })
+    expect(withLink.getAttribute('href')).toBe('/api/downloads/aaaaaaaaaaa')
+    expect(screen.getByText('bbbbbbbbbbb.mp3').closest('a')).toBeNull()          // no run names it: shown, not linked
+    expect(screen.getByText('2.0 MB')).toBeTruthy()
+    expect(screen.getByText('1.5 MB')).toBeTruthy()
+  })
+
+  it('File Storage tab: deleting one downloaded file confirms, calls the API and shows the new list', async () => {
+    m.deleteDownloadedFile.mockResolvedValue({ file_count: 1, total_mb: 1.5, files: [DOWNLOADS.files[1]] } as never)
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    await renderPage()
+    await openTab('File Storage')
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete aaaaaaaaaaa.mp4' }))
+    await waitFor(() => expect(m.deleteDownloadedFile).toHaveBeenCalledWith('aaaaaaaaaaa.mp4'))
+    await waitFor(() => expect(screen.queryByText('aaaaaaaaaaa.mp4')).toBeNull())
+    expect(screen.getByText('bbbbbbbbbbb.mp3')).toBeTruthy()
+  })
+
+  it('File Storage tab: a refused delete shows the reason, and "Delete all downloads" names what was skipped', async () => {
+    m.deleteDownloadedFile.mockRejectedValue(new Error('This video is being downloaded right now: wait for it to finish'))
+    m.clearDownloads.mockResolvedValue({ deleted: 1, skipped: ['aaaaaaaaaaa.mp4'], file_count: 1, total_mb: 2, files: [DOWNLOADS.files[0]] } as never)
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    await renderPage()
+    await openTab('File Storage')
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete bbbbbbbbbbb.mp3' }))
+    expect((await screen.findByRole('alert')).textContent).toContain('being downloaded right now')
+    expect(screen.getByText('bbbbbbbbbbb.mp3')).toBeTruthy()                        // still listed
+    fireEvent.click(screen.getByRole('button', { name: 'Delete all downloads' }))
+    await waitFor(() => expect(m.clearDownloads).toHaveBeenCalled())
+    expect(await screen.findByText(/skipped aaaaaaaaaaa\.mp4/)).toBeTruthy()
   })
 
   it('Connections tab: Connect calls mcpConnect(true)', async () => {

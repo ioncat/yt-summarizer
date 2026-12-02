@@ -10,6 +10,7 @@ from routers.result import router as result_router
 from routers.result_download import router as result_download_router
 from routers.result_stages import router as result_stages_router
 from routers.settings import router as settings_router
+from routers.settings_downloads import router as settings_downloads_router
 from routers.stt_models import router as stt_models_router
 
 router = APIRouter(prefix="/api")
@@ -22,5 +23,6 @@ router.include_router(result_download_router)
 router.include_router(history_router)
 router.include_router(download_router)
 router.include_router(settings_router)
+router.include_router(settings_downloads_router)
 router.include_router(health_router)
 router.include_router(benchmark_router)
