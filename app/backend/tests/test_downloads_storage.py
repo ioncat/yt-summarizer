@@ -149,3 +149,22 @@ async def test_deleting_a_video_deletes_its_downloaded_file_and_fragments_too(cl
     assert (await client.delete(f"/api/result/{vid}")).status_code in (200, 204)
     assert sorted(p.name for p in folder().iterdir()) == [f"{OTHER}.mp4"]
     assert await runs(vid) == []
+
+
+async def test_a_wrong_case_name_is_a_404_and_touches_neither_the_file_nor_its_run_nor_the_open_run_guard(client):
+    real = "AbCdEfGhIjK"                                  # on Windows the wrong-case name finds the same file: only the exact name may delete it
+    put(f"{real}.mp4")
+    await done_run(f"{real}.mp4", real)
+    for wrong in ("abcdefghijk.mp4", "ABCDEFGHIJK.mp4", "AbCdEfGhIjk.mp4"):
+        assert (await client.delete(f"{URL}/{wrong}")).status_code == 404, wrong
+    assert (folder() / f"{real}.mp4").exists() and await runs(real) == [("done", f"{real}.mp4")]
+    await open_run(real)                                 # a download of that video is running: the exact name is refused (409) ...
+    assert (await client.delete(f"{URL}/{real}.mp4")).status_code == 409
+    assert (await client.delete(f"{URL}/abcdefghijk.mp4")).status_code == 404        # ... and the wrong-case one is still not let through
+    assert (folder() / f"{real}.mp4").exists()
+    # the exact name works as before, and takes its run with it
+    async with AsyncSessionLocal() as db:
+        await stage_runs.cancel(db, real, "download")
+        await db.commit()
+    assert (await client.delete(f"{URL}/{real}.mp4")).status_code == 200
+    assert not (folder() / f"{real}.mp4").exists() and ("done", f"{real}.mp4") not in await runs(real)
