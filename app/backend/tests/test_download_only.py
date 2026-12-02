@@ -228,3 +228,53 @@ async def test_deleting_the_last_file_in_settings_removes_the_entry_but_a_normal
         await db.commit()
     assert (await client.delete(f"/api/settings/storage/downloads/{vid}.mp4")).status_code == 200
     assert (await client.get(f"/api/result/{vid}")).status_code == 200
+
+
+# --- delete after a second extract that finds no subtitles again (a placeholder next to the real row) ----------------------------------
+
+async def failed_extract_again(video_id=NEW, url=NEW_URL):
+    item = await add_item(["extract"], url=url, video_id=video_id)
+    with patch("services.subtitle_extractor.extract_subtitles", no_subtitles()):
+        await run_worker([item])
+    assert (await get_item(item))["status"] == "failed"
+
+
+async def all_rows(video_id):
+    async with AsyncSessionLocal() as db:
+        return (await db.execute(text("SELECT url FROM videos WHERE video_id = :v"), {"v": video_id})).fetchall()
+
+
+async def test_a_download_only_entry_can_be_deleted_after_a_second_extract_found_no_subtitles_again(client):
+    await make_entry()
+    await failed_extract_again()
+    assert len(await all_rows(NEW)) == 2                                        # the real row and the placeholder the failed extract left
+    assert (await client.delete(f"/api/result/{NEW}")).status_code == 200
+    assert await all_rows(NEW) == [] and not (Path(ct.TEST_DOWNLOADS) / f"{NEW}.mp4").exists()
+    async with AsyncSessionLocal() as db:
+        tasks = (await db.execute(text("SELECT COUNT(*) FROM processing_tasks WHERE video_id NOT IN (SELECT id FROM videos)"))).scalar()
+    assert tasks == 0                                                           # no failed task is left pointing at a deleted row
+
+
+async def test_the_card_delete_of_the_last_file_works_in_that_state_too(client):
+    await make_entry()
+    await failed_extract_again()
+    assert (await client.delete(f"/api/settings/storage/downloads/{NEW}.mp4")).status_code == 200
+    assert await all_rows(NEW) == [] and await history_item(client) is None
+
+
+async def test_a_normal_video_whose_forced_re_extract_failed_can_be_deleted(client, seeded_video):
+    vid = seeded_video["video_id"]
+    await failed_extract_again(vid, f"https://www.youtube.com/watch?v={vid}")
+    assert len(await all_rows(vid)) == 2
+    assert (await client.delete(f"/api/result/{vid}")).status_code == 200
+    assert await all_rows(vid) == []
+
+
+# --- no chat on an entry with no text ------------------------------------------------------------------------------------------------
+
+async def test_saving_a_chat_on_a_download_only_entry_is_refused_but_a_normal_video_takes_it(client, seeded_video):
+    await make_entry()
+    r = await client.put(f"/api/result/{NEW}/chat", json={"messages": [{"role": "user", "content": "hi"}]})
+    assert r.status_code == 409 and "no text" in r.json()["detail"]
+    ok = await client.put("/api/result/dQw4w9WgXcQ/chat", json={"messages": [{"role": "user", "content": "hi"}]})
+    assert ok.status_code == 200

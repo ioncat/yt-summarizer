@@ -849,18 +849,21 @@ async def fail_mindmap_stage(db: AsyncSession, video_id: str, error: str | None 
 
 
 async def delete_video(db: AsyncSession, video_id: str) -> bool:
-    stmt = select(Video).where(Video.video_id == video_id)
-    video = (await db.execute(stmt)).scalar_one_or_none()
-    if not video:
+    """Delete every row of the video: the real one AND the placeholder a later failed extract left next to it
+    ("__pending__<id>", with its failed tasks), so a video whose re-extract failed can still be deleted."""
+    videos = (await db.execute(select(Video).where(Video.video_id == video_id))).scalars().all()
+    if not videos:
         return False
-    await db.execute(delete(SubtitleRaw).where(SubtitleRaw.video_id == video.id))
-    await db.execute(delete(SubtitleFormatted).where(SubtitleFormatted.video_id == video.id))
-    await db.execute(delete(ProcessingTask).where(ProcessingTask.video_id == video.id))
-    await stage_runs.forget_video(db, video.video_id)
-    await db.delete(video)
+    for video in videos:
+        await db.execute(delete(SubtitleRaw).where(SubtitleRaw.video_id == video.id))
+        await db.execute(delete(SubtitleFormatted).where(SubtitleFormatted.video_id == video.id))
+        await db.execute(delete(ProcessingTask).where(ProcessingTask.video_id == video.id))
+    await stage_runs.forget_video(db, video_id)
+    for video in videos:
+        await db.delete(video)
     await db.commit()
     from services.downloader import remove_leftovers     # the video's downloaded file (and any fragments) goes with it: no orphans
-    remove_leftovers(video.video_id)
+    remove_leftovers(video_id)
     return True
 
 
