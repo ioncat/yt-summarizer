@@ -122,9 +122,20 @@ def current_max_num_ctx() -> int:
     return _max_num_ctx.get()
 
 
+def smallest_limit_that_fits(tokens: int, room: int) -> int | None:
+    """The smallest listed context limit in which `tokens` plus `room` for the answer fit, or None
+    when even the largest one is too small."""
+    return next((size for size in _BUCKETS if tokens + room <= size), None)
+
+
 def too_long_message(tokens: int, cap: int, room: int = MIN_ANSWER_TOKENS) -> str:
-    return (f"The input (~{tokens} tokens) is too long for the context limit ({cap}), which must also leave room for the answer "
-            f"(~{room} tokens): the answer would be cut off. Raise the context limit in Settings → General, or use a shorter text.")
+    """Why the call is refused, and the concrete fix: the smallest limit in which the input and the room for the answer fit."""
+    head = (f"The input (~{tokens} tokens) is too long for the context limit ({cap}), which must also leave room for the answer "
+            f"(~{room} tokens): the answer would be cut off. ")
+    fix = smallest_limit_that_fits(tokens, room)
+    if fix is None:
+        return head + f"It is too long even for the largest limit ({MAX_NUM_CTX}): use a shorter text."
+    return head + f"Raise the context limit to {fix} in Settings → General (needs more video memory), or use a shorter text."
 
 
 def build_options(*texts: str, reserve_tokens: int = DEFAULT_RESERVE_TOKENS, max_ctx: int | None = None,
