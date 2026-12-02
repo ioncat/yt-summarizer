@@ -63,6 +63,9 @@ async def save_chat(
     body: ChatHistoryRequest,
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
+    found = await get_result(db, video_id)
+    if found and found["download_only"]:
+        raise HTTPException(status_code=409, detail="This video has no text, so there is nothing to chat about")
     await save_chat_history(db, video_id, body.messages)
     return {"status": "ok"}
 
