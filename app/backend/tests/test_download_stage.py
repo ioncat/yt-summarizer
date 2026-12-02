@@ -128,7 +128,7 @@ async def test_a_download_item_saves_the_file_and_records_the_run(client, seeded
     (args,) = calls
     assert args[-2:] == ["--", URL] and "-x" in args and args[args.index("--audio-quality") + 1] == "192K"
     run_row = await stage_of(client)
-    assert run_row["status"] == "done" and run_row["meta"] == {"file": f"{VIDEO_ID}.mp3", "size": 10, "format": "mp3", "quality": "720p", "title": "Test Video"}   # the title of the History row
+    assert run_row["status"] == "done" and run_row["meta"] == {"file": f"{VIDEO_ID}.mp3", "size": 10, "format": "mp3", "quality": "720p"}
     assert run_row["queue_item_id"] == item
 
 

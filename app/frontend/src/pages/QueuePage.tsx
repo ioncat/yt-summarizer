@@ -390,15 +390,6 @@ export default function QueuePage() {
                           {item.status === 'processing' && item.progress && (
                             <p className="text-label-sm text-secondary text-center mt-1 opacity-80">{item.progress}</p>
                           )}
-                          {item.status === 'partial' && item.download && (
-                            <p className="text-label-sm text-center mt-1">
-                              <a href={item.download.link} download={item.download.file} title={item.download.title ?? undefined}
-                                 className="font-semibold text-primary underline">
-                                Get the saved file ({item.download.file}
-                                {item.download.format && item.download.quality ? `, ${item.download.format} ${item.download.quality}` : ''})
-                              </a>
-                            </p>
-                          )}
                         </td>
 
                         {/* Added */}
