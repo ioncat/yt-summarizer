@@ -743,6 +743,38 @@ export async function clearUploads(): Promise<{ deleted: number; file_count: num
   return res.json()
 }
 
+export interface DownloadedFile {
+  name: string
+  video_id: string
+  size: number
+  /** the route that serves this file, or null when it would not be served (no finished download run names it) */
+  link: string | null
+}
+
+export interface DownloadsInfo {
+  file_count: number
+  total_mb: number
+  files: DownloadedFile[]
+}
+
+export async function getDownloadsStorage(): Promise<DownloadsInfo> {
+  const res = await fetch(`${BASE}/settings/storage/downloads`)
+  if (!res.ok) return { file_count: 0, total_mb: 0, files: [] }
+  return res.json()
+}
+
+export async function deleteDownloadedFile(name: string): Promise<DownloadsInfo> {
+  const res = await fetch(`${BASE}/settings/storage/downloads/${encodeURIComponent(name)}`, { method: 'DELETE' })
+  if (!res.ok) throw new Error(errorText(await res.json().catch(() => null), 'Failed to delete the file'))
+  return res.json()
+}
+
+export async function clearDownloads(): Promise<DownloadsInfo & { deleted: number; skipped: string[] }> {
+  const res = await fetch(`${BASE}/settings/storage/downloads`, { method: 'DELETE' })
+  if (!res.ok) throw new Error(errorText(await res.json().catch(() => null), 'Failed to clear downloads'))
+  return res.json()
+}
+
 export async function getYtdlpVersion(): Promise<{
   version: string | null
   update_status: string

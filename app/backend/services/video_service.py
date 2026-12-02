@@ -855,6 +855,8 @@ async def delete_video(db: AsyncSession, video_id: str) -> bool:
     await stage_runs.forget_video(db, video.video_id)
     await db.delete(video)
     await db.commit()
+    from services.downloader import remove_leftovers     # the video's downloaded file (and any fragments) goes with it: no orphans
+    remove_leftovers(video.video_id)
     return True
 
 

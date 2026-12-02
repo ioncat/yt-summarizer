@@ -2164,6 +2164,76 @@
      "summary": "Get Storage Info"
     }
    },
+   "/api/settings/storage/downloads": {
+    "delete": {
+     "description": "Delete every finished file (and the runs that name them). Files of videos being downloaded are skipped and named.",
+     "operationId": "clear_downloads_api_settings_storage_downloads_delete",
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {}
+        }
+       },
+       "description": "Successful Response"
+      }
+     },
+     "summary": "Clear Downloads"
+    },
+    "get": {
+     "description": "Count, total size and the list of finished downloaded files (name, size, link to GET /api/downloads/{id}).",
+     "operationId": "get_downloads_storage_api_settings_storage_downloads_get",
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {}
+        }
+       },
+       "description": "Successful Response"
+      }
+     },
+     "summary": "Get Downloads Storage"
+    }
+   },
+   "/api/settings/storage/downloads/{name}": {
+    "delete": {
+     "description": "Delete one finished file (by its base name) and the done download run that names it. 409 while that video is being downloaded.",
+     "operationId": "delete_one_download_api_settings_storage_downloads__name__delete",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "name",
+       "required": true,
+       "schema": {
+        "title": "Name",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {}
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Delete One Download"
+    }
+   },
    "/api/settings/storage/uploads": {
     "delete": {
      "description": "Delete all files in the uploads directory.",
@@ -2905,6 +2975,27 @@
    ],
    "name": "clear_uploads",
    "path": "/api/settings/storage/uploads"
+  },
+  {
+   "methods": [
+    "GET"
+   ],
+   "name": "get_downloads_storage",
+   "path": "/api/settings/storage/downloads"
+  },
+  {
+   "methods": [
+    "DELETE"
+   ],
+   "name": "delete_one_download",
+   "path": "/api/settings/storage/downloads/{name}"
+  },
+  {
+   "methods": [
+    "DELETE"
+   ],
+   "name": "clear_downloads",
+   "path": "/api/settings/storage/downloads"
   },
   {
    "methods": [
