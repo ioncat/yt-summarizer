@@ -587,6 +587,16 @@ export async function getAllBenchmarks(): Promise<BenchmarkGroup[]> {
 // Queue (Epic 34)
 // ---------------------------------------------------------------------------
 
+/** The file a partial item saved with its Download step (it may have no History row to open): shown as a link on its queue row. */
+export interface QueueDownload {
+  file: string
+  format: string | null
+  quality: string | null
+  size: number | null
+  title: string | null
+  link: string
+}
+
 export interface QueueItem {
   id: number
   url: string
@@ -601,6 +611,7 @@ export interface QueueItem {
   sort_order: number
   progress: string | null
   retryable?: boolean   // partial items only: false = nothing left to retry (video gone or no failed step), "Clean failed" removes it
+  download?: QueueDownload | null   // partial items only: the saved file, when the download step finished and the file is still there
 }
 
 export interface QueueDuplicate {
