@@ -170,6 +170,9 @@ def _header_lines(data: dict) -> list[str]:
         meta.append(f"Language: {data['language']}")
     if meta:
         lines.append(" · ".join(meta))
+    if data.get("download_only"):
+        lines.append("Download only: this video has no subtitles, so there is no transcript, summary or mind map. "
+                     "Its file was saved in the app (data/downloads). Adding the link again tries the subtitles once more.")
     lines.append(_parts_hint(data))
     lines.append("")
     return lines
@@ -208,7 +211,8 @@ def _format_result(data: dict, include_text: bool = False) -> str:
 @mcp.tool()
 async def process_video(url: str, language: str = "auto") -> str:
     """Extract subtitles from a YouTube video and return the result.
-    If the video was already processed, returns the existing result immediately. The extraction is a queue item: it may wait behind
+    If the video was already processed, returns the existing result immediately. (A "download only" entry - a video with no subtitles
+    whose file was saved - is not processed: the link is extracted again.) The extraction is a queue item: it may wait behind
     other queued work, and this tool waits up to 300 s; if it is not finished by then the job is NOT lost: check it later with
     get_result(video_id, parts=["status"]) and read it with get_result(video_id).
 
@@ -373,6 +377,8 @@ async def search_history(query: str = "", limit: int = 20, in_text: bool = False
             flags.append("summary")
         if item.get("has_cleaned"):
             flags.append("cleaned")
+        if item.get("download_only"):
+            flags.append("download only")
         flag_str = f" [{', '.join(flags)}]" if flags else ""
         channel = f" — {_channel(item)}" if _channel(item) else ""
         lines.append(f"- {item.get('title', 'Unknown')}{channel}{flag_str}  (video_id: {item['video_id']})")
@@ -400,6 +406,8 @@ async def run_cleanup(video_id: str) -> str:
             resp = await client.post(f"/api/result/{video_id}/cleanup")
             if resp.status_code == 404:
                 return f"ERROR: video_id '{video_id}' not found"
+            if resp.status_code == 409 and "only downloaded" in resp.text:       # a download-only entry: no text to work on
+                return f"ERROR: {resp.json().get('detail')}"
 
             result = await _poll_cleanup(client, video_id)
         except httpx.ConnectError:
@@ -433,6 +441,8 @@ async def run_summary(video_id: str) -> str:
             resp = await client.post(f"/api/result/{video_id}/summary")
             if resp.status_code == 404:
                 return f"ERROR: video_id '{video_id}' not found"
+            if resp.status_code == 409 and "only downloaded" in resp.text:       # a download-only entry: no text to work on
+                return f"ERROR: {resp.json().get('detail')}"
 
             result = await _poll_summary(client, video_id)
         except httpx.ConnectError:

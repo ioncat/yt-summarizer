@@ -12,6 +12,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from services import downloader, stage_runs
+from services.download_only import download_only_ids
 
 
 class StorageRefused(Exception):
@@ -67,6 +68,10 @@ async def delete_file(db: AsyncSession, name: str, folder: str | None = None) ->
         raise StorageRefused(409, f"The file is in use and was not deleted: {exc.strerror or exc}") from exc
     await _forget_runs(db, video_id, name)
     await db.commit()
+    # the last file of a download-only History entry was its whole point: the entry goes with it (its runs and tasks too)
+    if video_id in await download_only_ids(db, [video_id]) and not any(f["video_id"] == video_id for f in downloader.list_finals(folder)):
+        from services.video_service import delete_video
+        await delete_video(db, video_id)
 
 
 async def delete_all(db: AsyncSession, folder: str | None = None) -> tuple[list[str], list[str]]:

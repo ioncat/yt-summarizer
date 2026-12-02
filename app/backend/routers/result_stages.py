@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from models.database import get_db
 from services.stage_control import CLEANUP_CANCEL, MINDMAP_CANCEL, SUMMARY_CANCEL
 from services.queue_by_id import already_running_message, ensure_stage_order, stage_will_run, RESULT_STAGES, queued_stages_of
+from services.download_only import REFUSED_TEXT_STAGES
 from services.video_service import get_app_setting, get_result, get_stage_settings, set_cleanup_processing, set_summary_processing, start_mindmap_generation
 from routers.settings import _uploads_dir
 from services.reextract import enqueue_reextract, reextract_queued, stop_reextract
@@ -46,8 +47,11 @@ async def trigger_cleanup(
             status_code=400,
             detail="Ollama URL not configured. Please set it in Settings → General."
         )
-    if not await get_result(db, video_id):
+    found = await get_result(db, video_id)
+    if not found:
         raise HTTPException(status_code=404, detail="Result not found")
+    if found["download_only"]:
+        raise HTTPException(status_code=409, detail=REFUSED_TEXT_STAGES)
     _CANCEL_SET.discard(video_id)  # clear any stale cancel flag before starting
     await ensure_stage_order(db, video_id, "cleanup")  # 409 when a summary / mind map is queued: it would run on the old text
     # queue first: if the database is busy nothing has changed (503); the status is set right after, and again by the
@@ -150,8 +154,11 @@ async def trigger_summary(
             status_code=400,
             detail="Ollama URL not configured. Please set it in Settings → General."
         )
-    if not await get_result(db, video_id):
+    found = await get_result(db, video_id)
+    if not found:
         raise HTTPException(status_code=404, detail="Result not found")
+    if found["download_only"]:
+        raise HTTPException(status_code=409, detail=REFUSED_TEXT_STAGES)
     _SUMMARY_CANCEL_SET.discard(video_id)
     await ensure_stage_order(db, video_id, "summary")  # 409 when a mind map is queued: it would be built from the old summary
     # queue first: if the database is busy nothing has changed (503); the status is set right after, and again by the
@@ -196,6 +203,8 @@ async def trigger_mindmap(
     result = await get_result(db, video_id)
     if not result:
         raise HTTPException(404, "Video not found")
+    if result["download_only"]:
+        raise HTTPException(409, REFUSED_TEXT_STAGES)
 
     # Return the saved map if there is one and the user did not ask to regenerate: also after a FAILED regeneration (the old
     # map was kept), not only when the last run succeeded. While a run is going on, nothing new is queued.
