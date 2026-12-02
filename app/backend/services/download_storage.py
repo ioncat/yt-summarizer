@@ -81,29 +81,3 @@ async def delete_all(db: AsyncSession, folder: str | None = None) -> tuple[list[
         except StorageRefused:
             skipped.append(f["name"])
     return deleted, skipped
-
-
-async def saved_downloads(db: AsyncSession, video_ids: list[str], folder: str | None = None) -> dict[str, dict]:
-    """{video id: {"file", "format", "quality", "size", "title", "link"}} for the videos whose newest done download run names a finished
-    file that is still there (what GET /api/downloads/{id} would serve). One query for all of them; the others are left out."""
-    ids = [v for v in dict.fromkeys(video_ids) if v]
-    if not ids:
-        return {}
-    marks = ", ".join(f":v{n}" for n in range(len(ids)))
-    newest: dict[str, dict] = {}
-    for video_id, raw in (await db.execute(
-        text(f"SELECT video_id, meta FROM processing_stages WHERE stage = 'download' AND status = 'done' AND video_id IN ({marks}) "
-             "ORDER BY id"), {f"v{n}": v for n, v in enumerate(ids)})).fetchall():
-        try:
-            meta = json.loads(raw) if raw else {}
-        except (TypeError, ValueError):
-            continue
-        newest[video_id] = meta if isinstance(meta, dict) else {}
-    root = Path(folder or downloader.downloads_dir())
-    out: dict[str, dict] = {}
-    for video_id, meta in newest.items():
-        name = meta.get("file")
-        if isinstance(name, str) and downloader.is_final_name(video_id, name) and (root / name).is_file():
-            out[video_id] = {"file": name, "format": meta.get("format"), "quality": meta.get("quality"), "size": meta.get("size"),
-                             "title": meta.get("title"), "link": f"/api/downloads/{video_id}"}
-    return out

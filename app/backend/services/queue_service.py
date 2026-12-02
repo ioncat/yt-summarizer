@@ -187,11 +187,6 @@ async def get_queue(db: AsyncSession) -> list[dict]:
         if item["status"] == "partial":
             # can Retry still do something? (a re-extract or a deleted video takes the failed runs away)
             item["retryable"] = await _partial_retryable(db, item["id"], item["pipeline_stages"], item["video_id"])
-    from services.download_storage import saved_downloads    # a partial item may have no History row: its saved file is shown on its row
-    saved = await saved_downloads(db, [i["video_id"] for i in items if i["status"] == "partial" and i["video_id"]])
-    for item in items:
-        if item["status"] == "partial":
-            item["download"] = saved.get(item["video_id"])
     return items
 
 
@@ -971,10 +966,6 @@ async def _run_download_stage(item_id: int, video_id: str, url: str) -> None:
         _check_item_cancel(item_id)
         meta = {"file": out.name, "size": out.stat().st_size, "format": fmt, "quality": quality}
         async with AsyncSessionLocal() as db:
-            title = (await db.execute(text("SELECT title FROM videos WHERE video_id = :v AND url NOT LIKE '__pending__%'"),
-                                     {"v": video_id})).scalar()
-            if title:
-                meta["title"] = str(title)[:200]               # for the queue row of an item with no History row to open
             await stage_runs.finish(db, video_id, "download", started_at=started, meta=meta)
             await db.commit()
         downloader.remove_leftovers(video_id, {out.name})              # only the file the run names stays
