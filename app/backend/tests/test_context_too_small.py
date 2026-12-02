@@ -210,3 +210,39 @@ async def test_the_summary_stage_in_the_queue_works_at_8k_for_a_20000_character_
     row = await fmt_row()
     assert row["summary_status"] == "done" and row["summary_mode"] == "map_reduce"
     assert max(seen) <= 8192
+
+
+# --- the message names the fix (CTO): the smallest listed limit in which the input and the room for the answer fit --------------------
+
+def test_the_message_names_the_smallest_limit_that_fits():
+    begin_llm_run("4096")
+    with pytest.raises(ContextTooSmall) as caught:
+        build_options("а" * 12000)                                    # ~4,000 tokens + 1,024 for the answer: 8192 is the first that fits
+    text = str(caught.value)
+    assert "too long for the context limit (4096)" in text and "~4001 tokens" in text and "~1024 tokens" in text    # the numbers stay
+    assert "Raise the context limit to 8192 in Settings → General (needs more video memory), or use a shorter text." in text
+    begin_llm_run("4096")
+    with pytest.raises(ContextTooSmall) as bigger:
+        build_options("а" * 60000)                                    # ~20,000 tokens: 32768 is the first that fits
+    assert "Raise the context limit to 32768 in Settings" in str(bigger.value)
+
+
+def test_the_message_says_so_when_even_the_largest_limit_is_too_small():
+    begin_llm_run("65536")
+    with pytest.raises(ContextTooSmall) as caught:
+        build_options("а" * 200000)                                   # ~66,700 tokens: over every listed limit
+    text = str(caught.value)
+    assert "too long for the context limit (65536)" in text and "too long even for the largest limit (65536)" in text
+    assert "Settings" not in text and "Raise the context limit" not in text           # nothing to raise: no settings advice
+    assert llm_failure_reason() == text and classify_error(text) == "context_too_small"
+
+
+def test_the_suggested_limit_is_one_the_call_then_accepts():
+    for n in (3500, 7000, 14000, 30000, 62000):                       # tokens: each is refused at 4096, and the named limit lets it through
+        text = "а" * (n * 3)
+        begin_llm_run("4096")
+        with pytest.raises(ContextTooSmall) as caught:
+            build_options(text)
+        named = int(str(caught.value).split("Raise the context limit to ")[1].split(" ")[0])
+        begin_llm_run(str(named))
+        assert build_options(text)["num_ctx"] <= named
