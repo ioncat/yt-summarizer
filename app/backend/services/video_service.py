@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from models.models import Video, SubtitleRaw, SubtitleFormatted, ProcessingTask, PipelineSettings, AppSetting
 from models.models import generate_id
+from services.download_only import is_download_only
 from services import stage_runs
 from services.stage_view import legacy_fields, load_runs, stages_view
 from services.text_cleaner import DEFAULT_SYSTEM_PROMPT, DEFAULT_USER_PROMPT_TEMPLATE
@@ -268,6 +269,8 @@ async def get_result(db: AsyncSession, video_id: str) -> dict | None:
         "transcription_model": fmt.transcription_model if fmt else None,
         "transcription_device": fmt.transcription_device if fmt else None,
         "transcription_finished_at": fmt.transcription_finished_at.isoformat() if fmt and fmt.transcription_finished_at else None,
+        # no subtitles, only a saved file (services/download_only.py): there is nothing to read, clean, summarize or draw
+        "download_only": is_download_only(video, fmt is not None),
     }
     # NS-25: the per-stage table is read first; a stage with no run keeps what the old columns say
     result.update(legacy_fields(runs))
@@ -321,6 +324,7 @@ async def get_history(
             "has_summary": bool(fmt and fmt.summary_text),
             "is_favorite": bool(v.is_favorite),
             "subtitle_source": fmt.subtitle_source if fmt else None,
+            "download_only": is_download_only(v, fmt is not None),
             "created_at": v.created_at.isoformat(),
         })
 

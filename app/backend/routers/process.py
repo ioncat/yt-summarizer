@@ -44,7 +44,7 @@ async def process_video(
 
     # Dedup: if video already processed, redirect to existing result
     existing = await get_result(db, video_id)
-    if existing:
+    if existing and not existing["download_only"]:      # a download-only entry (no subtitles, only the file) is extracted normally
         raise HTTPException(
             status_code=409,
             detail={"message": "Video already processed", "video_id": video_id},

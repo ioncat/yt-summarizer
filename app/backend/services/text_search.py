@@ -10,6 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from models.models import SubtitleFormatted, Video
+from services.download_only import has_text_clause
 
 MIN_QUERY_LEN = 3
 MAX_QUERY_LEN = 200
@@ -58,7 +59,7 @@ async def search_texts(db: AsyncSession, query: str, limit: int = 20) -> dict:
     """
     videos = (await db.execute(
         select(Video.id, Video.video_id, Video.title, Video.author)
-        .where(~Video.url.startswith("__pending__"))
+        .where(~Video.url.startswith("__pending__"), has_text_clause())      # (a download-only entry has no text to look through)
         .order_by(Video.created_at.desc())
     )).all()
 

@@ -58,6 +58,7 @@ async def queue_bulk_add(
     At most 500 urls and 500 video_ids per request.
     """
     from services.queue_service import add_items, add_items_unique, get_duplicate_reasons
+    from services.download_only import REFUSED_TEXT_STAGES
     from services.queue_by_id import RESULT_STAGES, add_by_video_ids, order_message
     from services.db_retry import retry_locked
     import json as _json
@@ -151,6 +152,7 @@ async def queue_bulk_add(
             duplicate_details.append({"url": typed.get(url, url), "video_id": vid, "reason": "in_queue"})
 
     missing: list[str] = []
+    refused_by_id: dict[str, list[str]] = {}
     if body.video_ids:
         by_id = await retry_locked(
             lambda: add_by_video_ids(db, body.video_ids, body.pipeline_stages), db, "queue add: insert by id")
@@ -158,17 +160,23 @@ async def queue_bulk_add(
         duplicates += by_id["duplicates"]
         duplicate_details += [
             {"url": None, "video_id": v,
-             "reason": "order" if v in by_id["blocked"] else "in_queue",     # "order": a later stage is queued, its prerequisite is not
+             # "order": a later stage is queued, its prerequisite is not; "download_only": no subtitles, so no text stage can run
+             "reason": "download_only" if v in by_id["refused"] else "order" if v in by_id["blocked"] else "in_queue",
              "stages": by_id["blocked"].get(v) or by_id["covered"].get(v, []),
-             **({"message": order_message(by_id["blocked"][v], body.pipeline_stages)} if v in by_id["blocked"] else {})}
+             **({"message": order_message(by_id["blocked"][v], body.pipeline_stages)} if v in by_id["blocked"] else {}),
+             **({"message": REFUSED_TEXT_STAGES} if v in by_id["refused"] else {})}
             for v in by_id["duplicates"]]
         missing = by_id["missing"]
+        refused_by_id = by_id["refused"]
 
     # the per-link report: "new" turns into "added", or into the reason it was skipped (processed / in_queue)
     skipped = {d["video_id"]: d["reason"] for d in duplicate_details if d["url"] is not None and d["reason"] != "in_list"}
     report = [{**e, "status": skipped.get(e["video_id"], "added") if e["status"] == "new" else e["status"]} for e in entries]
     return {"added": len(ids), "ids": ids, "invalid": invalid, "duplicates": duplicates,
-            "duplicate_details": duplicate_details, "missing": missing, "report": report}
+            "duplicate_details": duplicate_details, "missing": missing, "report": report,
+            # a download-only entry takes no text stage: which stages were left out for which video (only when there are any)
+            **({"refused": [{"video_id": v, "stages": s, "message": REFUSED_TEXT_STAGES} for v, s in refused_by_id.items()]}
+               if refused_by_id else {})}
 
 
 @router.get("/queue")

@@ -17,7 +17,10 @@ RESULT_STAGES = ("cleanup", "summary", "mindmap")   # also the order they must r
 
 
 async def add_by_video_ids(db: AsyncSession, video_ids: list[str], stages: list[str]) -> dict:
-    """Queue existing results. Returns {"ids": [...], "duplicates": [...], "missing": [...], "covered": {...}}.
+    """Queue existing results. Returns {"ids": [...], "duplicates": [...], "missing": [...], "covered": {...}, "refused": {...}}.
+
+    refused: {video_id: [stages]}: a download-only entry (no subtitles, only the saved file) takes no cleanup / summary / mind map; those
+    stages are left out, the others (the download) still go in, and a video with nothing left is listed in duplicates too.
 
     Stage-aware (NS-25): a stage that a pending / processing item of the video already includes is "covered" and is not
     queued again, but the OTHER requested stages still are (a queued mind map no longer blocks "cleanup then summarize").
@@ -32,7 +35,7 @@ async def add_by_video_ids(db: AsyncSession, video_ids: list[str], stages: list[
     """
     wanted = list(dict.fromkeys(v.strip() for v in video_ids if v and v.strip()))
     if not wanted:
-        return {"ids": [], "duplicates": [], "missing": [], "covered": {}, "blocked": {}}
+        return {"ids": [], "duplicates": [], "missing": [], "covered": {}, "blocked": {}, "refused": {}}
 
     marks = ", ".join(f":v{i}" for i in range(len(wanted)))
     params = {f"v{i}": v for i, v in enumerate(wanted)}
@@ -51,7 +54,10 @@ async def add_by_video_ids(db: AsyncSession, video_ids: list[str], stages: list[
     )).fetchall():
         queued_stages.setdefault(vid, set()).update(json.loads(item_stages) if item_stages else ["extract"])
 
+    from services.download_only import download_only_ids
+    only_download = await download_only_ids(db, list(found))      # no subtitles, only the saved file: no text stage can run on it
     missing = [v for v in wanted if v not in found]
+    refused: dict[str, list[str]] = {}
     duplicates: list[str] = []
     covered: dict[str, list[str]] = {}
     blocked: dict[str, list[str]] = {}
@@ -59,6 +65,9 @@ async def add_by_video_ids(db: AsyncSession, video_ids: list[str], stages: list[
     for vid in (v for v in wanted if v in found):
         already = [s for s in stages if s in queued_stages.get(vid, ())]
         todo = [s for s in stages if s not in already]
+        if vid in only_download and any(s in RESULT_STAGES for s in todo):
+            refused[vid] = [s for s in todo if s in RESULT_STAGES]
+            todo = [s for s in todo if s not in RESULT_STAGES]
         if already:
             covered[vid] = already
         if not todo:
@@ -87,7 +96,7 @@ async def add_by_video_ids(db: AsyncSession, video_ids: list[str], stages: list[
         else:
             duplicates.append(vid)
     await db.commit()
-    return {"ids": ids, "duplicates": duplicates, "missing": missing, "covered": covered, "blocked": blocked}
+    return {"ids": ids, "duplicates": duplicates, "missing": missing, "covered": covered, "blocked": blocked, "refused": refused}
 
 
 _LABEL = {"cleanup": "cleanup", "summary": "summary", "mindmap": "mind map"}

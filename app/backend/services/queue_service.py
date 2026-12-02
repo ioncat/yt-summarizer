@@ -21,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from models.database import AsyncSessionLocal
 from services.ollama_options import begin_llm_run, llm_failure_reason
 from services import stage_runs
+from services.download_only import PROCESSED_SQL
 from services.extract_queue import release_task
 from services.file_stt import LOCAL_PREFIX, release_upload, run_queued_file, transcribe_text
 from services.reextract import release_reextract, run_queued_reextract
@@ -54,10 +55,11 @@ async def get_duplicate_reasons(db: AsyncSession, video_ids: list[str]) -> dict[
     params = {f"vid{i}": v for i, v in enumerate(video_ids)}
 
     # Already processed (exists in videos table, not a pending placeholder)
+    # (a download-only entry - no subtitles, only the saved file - is not processed: adding its link again extracts it)
     done = await db.execute(
         text(
-            f"SELECT video_id FROM videos WHERE video_id IN ({placeholders}) "
-            f"AND url NOT LIKE '__pending__%%'"
+            f"SELECT v.video_id FROM videos v WHERE v.video_id IN ({placeholders}) "
+            f"AND v.url NOT LIKE '__pending__%%' AND {PROCESSED_SQL}"
         ),
         params,
     )
@@ -535,7 +537,13 @@ async def _set_failed(item_id: int, error_message: str) -> None:
 # ---------------------------------------------------------------------------
 
 class ExtractionFailed(RuntimeError):
-    """The extraction failed and its task already says why (message and available languages)."""
+    """The extraction failed and its task already says why (message and available languages). It also carries what the extractor
+    knew of the video (`metadata`, a VideoMetadata or None) and why it failed (`error_type`), for the download-only entry."""
+
+    def __init__(self, message: str, metadata=None, error_type=None):
+        super().__init__(message)
+        self.metadata = metadata
+        self.error_type = error_type
 
 
 async def _run_extract(url: str, language: str = "auto") -> dict[str, Any]:
@@ -566,7 +574,7 @@ async def _run_extract(url: str, language: str = "auto") -> dict[str, Any]:
             async with AsyncSessionLocal() as db:
                 # the languages the video does have go with the failure: the Processing page offers them (NS-11 stage 7)
                 await update_task_failed(db, task_id, message, available_languages=extraction.available_languages)
-            raise ExtractionFailed(message)
+            raise ExtractionFailed(message, metadata=extraction.metadata, error_type=extraction.error_type)
 
         formatted = format_subtitles(extraction.subtitles, chapters=extraction.metadata.chapters)
 
@@ -991,6 +999,24 @@ async def _run_download_stage(item_id: int, video_id: str, url: str) -> None:
             await db.commit()
 
 
+async def _promote_download_only(video_id: str, url: str, error: Exception) -> None:
+    """No subtitles but the file was saved: the video becomes a download-only History entry (services/download_only.py), so the file
+    is not an orphan nobody can see. Only for "this video has no subtitles" (not another failure, not a language that is missing) and
+    only when the download run is done and its file is there."""
+    from services import download_only, downloader
+    from services.subtitle_extractor import ExtractionErrorType, validate_youtube_url
+    if not isinstance(error, ExtractionFailed) or error.error_type != ExtractionErrorType.NO_SUBTITLES:
+        return
+    canonical = validate_youtube_url(url)
+    if not canonical:
+        return
+    async with AsyncSessionLocal() as db:
+        if await downloader.saved_file(db, video_id) is None:
+            return                                           # the download failed or its file is gone: nothing to show
+        if await download_only.promote(db, video_id, canonical, error.metadata):
+            logger.info("Queue worker: %s is now a download-only History entry", video_id)
+
+
 async def _run_first_stage(item: dict, item_id: int, url: str, pipeline_stages: list[str], item_language: str) -> tuple[str, str | None]:
     """Stage 1 of an item: re-extract / transcribe an upload / transcribe a link / extract subtitles / (stages only) find the video
     in History. Returns (video id, db video id); raises what the stage raises."""
@@ -1091,6 +1117,8 @@ async def queue_worker() -> None:
             if "download" in pipeline_stages:
                 _check_item_cancel(item_id)
                 await _run_download_stage(item_id, yt_video_id, url)
+                if first_stage_error is not None:
+                    await _promote_download_only(yt_video_id, url, first_stage_error)
 
             async with AsyncSessionLocal() as db:
                 failed = await _item_failed_stages(db, item_id, pipeline_stages)

@@ -620,3 +620,31 @@ async def test_process_video_failure_without_languages_is_just_the_message():
             "status": "failed", "error_message": "Removed from the queue", "available_languages": None}))
         result = await process_video("https://youtube.com/watch?v=vidG")
     assert result == "ERROR: Removed from the queue"
+
+
+# ─── download-only entries ─────────────────────────────────────────────────────
+
+@pytest.mark.asyncio
+async def test_a_download_only_entry_is_marked_in_get_result_and_search_history():
+    """A video with no subtitles whose file was saved says so, in the result and in the history list."""
+    entry = {"video_id": "dl1", "title": "No subtitles here", "author": "Chan", "download_only": True,
+             "has_summary": False, "has_cleaned": False}
+    with respx.mock(assert_all_called=False) as mock:
+        mock.get(f"{BASE}/api/result/dl1").mock(return_value=httpx.Response(200, json={**entry, "formatted_text": None}))
+        mock.get(f"{BASE}/api/history").mock(return_value=httpx.Response(200, json={"items": [entry]}))
+        result = await get_result("dl1")
+        listing = await search_history()
+    assert "Download only: this video has no subtitles" in result and "video_id: dl1" in result
+    assert "[download only]" in listing
+
+
+@pytest.mark.asyncio
+async def test_run_cleanup_on_a_download_only_entry_returns_the_reason_instead_of_polling():
+    reason = "This video was only downloaded: it has no subtitles, so there is nothing to clean, summarize or draw."
+    with respx.mock(assert_all_called=False) as mock:
+        mock.get(f"{BASE}/api/health").mock(return_value=httpx.Response(200, json={"backend": True, "ollama": True}))
+        mock.post(f"{BASE}/api/result/dl1/cleanup").mock(return_value=httpx.Response(409, json={"detail": reason}))
+        mock.post(f"{BASE}/api/result/dl1/summary").mock(return_value=httpx.Response(409, json={"detail": reason}))
+        cleanup = await run_cleanup("dl1")
+        summary = await run_summary("dl1")
+    assert cleanup == f"ERROR: {reason}" and summary == f"ERROR: {reason}"
