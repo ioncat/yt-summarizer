@@ -389,6 +389,26 @@ describe('QueuePage "partial" items (NS-25)', () => {
     expect(screen.getByText('Summary failed: the model returned nothing')).toBeTruthy()
   })
 
+  it('a partial item that saved a file shows its link, format and quality on its row', async () => {
+    const saved = item(7, 'https://youtu.be/noSubs00001', {
+      status: 'partial', video_id: 'noSubs00001', pipeline_stages: ['extract', 'download'], error_message: 'Subtitles failed: no subtitles',
+      download: { file: 'noSubs00001.mp4', format: 'mp4', quality: '720p', size: 10, title: 'A video', link: '/api/downloads/noSubs00001' },
+    })
+    vi.mocked(api.getQueue).mockResolvedValue({ items: [saved], count: 1 })
+    renderQueue()
+    const link = await screen.findByRole('link', { name: 'Get the saved file (noSubs00001.mp4, mp4 720p)' })
+    expect(link.getAttribute('href')).toBe('/api/downloads/noSubs00001')
+    expect(link.closest('tr')).toBe(screen.getByText('partial').closest('tr'))              // on the row of that item
+    expect(link.getAttribute('title')).toBe('A video')
+  })
+
+  it('no link on a partial item without a saved file', async () => {
+    vi.mocked(api.getQueue).mockResolvedValue({ items: [{ ...partial, download: null }, failed], count: 2 })
+    renderQueue()
+    await screen.findByText('partial')
+    expect(screen.queryByText(/Get the saved file/)).toBeNull()
+  })
+
   it('"Retry failed" counts partial items, "Clean failed" counts only the failed ones', async () => {
     renderQueue()
     expect(await screen.findByRole('button', { name: /Retry failed \(2\)/ })).toBeTruthy()
