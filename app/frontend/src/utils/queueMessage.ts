@@ -12,7 +12,8 @@ export function queueAddMessage(res: QueueAddByIdResult): string {
   const gone = res.missing.length ? ` (${res.missing.length} not found)` : ''
   const details = res.duplicate_details ?? []
   const wrongOrder = details.filter(d => d.reason === 'order')
-  const queued = details.filter(d => d.reason !== 'order')
+  const noText = details.filter(d => d.reason === 'download_only')      // no subtitles, only the saved file: no text stage can run
+  const queued = details.filter(d => d.reason !== 'order' && d.reason !== 'download_only')
   const parts: string[] = []
   if (queued.length) {
     const stages = [...new Set(queued.flatMap(d => d.stages ?? []))].map(s => NAME[s] ?? s)
@@ -20,6 +21,7 @@ export function queueAddMessage(res: QueueAddByIdResult): string {
   }
   if (wrongOrder.length === 1 && wrongOrder[0].message) parts.push(wrongOrder[0].message.replace(/, then try again\.$/, '').replace(/\.$/, ''))
   else if (wrongOrder.length) parts.push(`${wrongOrder.length} not added: a later step is already queued and would run first`)
+  if (noText.length) parts.push(`${noText.length} not added: download only, no subtitles to clean, summarize or draw`)
   if (!details.length && res.duplicates.length) parts.push(`${res.duplicates.length} already in the queue`)
   const why = parts.map(p => ` (${p})`).join('')
   const head = res.added === 0 && parts.length ? 'Nothing added to the queue' : `Added ${res.added} video${res.added !== 1 ? 's' : ''} to queue`

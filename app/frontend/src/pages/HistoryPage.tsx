@@ -320,7 +320,27 @@ export default function HistoryPage() {
                     </div>
                   </div>
 
+                  {/* Download only: no subtitles, so no text details; the badge and the link to the saved file instead */}
+                  {item.download_only && (
+                    <>
+                      <span className="bg-surface-container-high px-2 py-0.5 rounded text-tag-uppercase font-bold tracking-wider text-on-surface-variant flex-shrink-0">
+                        download only
+                      </span>
+                      <a
+                        href={`/api/downloads/${encodeURIComponent(item.video_id)}`}
+                        download
+                        onClick={e => e.stopPropagation()}
+                        title="Get the saved file"
+                        aria-label={`Get the saved file of ${item.title ?? item.video_id}`}
+                        className="material-symbols-outlined text-[20px] text-primary flex-shrink-0"
+                      >
+                        download
+                      </a>
+                    </>
+                  )}
+
                   {/* Stage checks */}
+                  {!item.download_only && (
                   <div className="flex gap-0.5 text-tertiary flex-shrink-0">
                     <span
                       className={`material-symbols-outlined text-[18px] ${item.has_cleaned ? 'text-tertiary' : 'text-outline-variant'}`}
@@ -335,6 +355,7 @@ export default function HistoryPage() {
                       check_circle
                     </span>
                   </div>
+                  )}
 
                   {/* Source badge (local file STT) */}
                   <SourceBadge item={item} />

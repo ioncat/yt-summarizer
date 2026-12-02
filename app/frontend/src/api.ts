@@ -116,6 +116,7 @@ export interface ResultResponse {
   transcription_model?: string | null
   transcription_device?: string | null
   transcription_finished_at?: string | null
+  download_only?: boolean   // no subtitles: only the saved file; the page shows no text, tabs or steps
   stages?: Partial<Record<StageName, StageRun>>   // NS-25: the newest run of each stage that has runs
 }
 
@@ -152,6 +153,7 @@ export interface HistoryItem {
   has_summary?: boolean
   is_favorite?: boolean
   subtitle_source?: 'captions' | 'transcript' | null
+  download_only?: boolean   // no subtitles: only the saved file (no text, so no cleanup / summary / mind map)
   created_at: string
 }
 
