@@ -53,13 +53,19 @@ async def _forget_runs(db: AsyncSession, video_id: str, name: str) -> int:
 
 
 async def delete_file(db: AsyncSession, name: str, folder: str | None = None) -> None:
-    """Delete one finished file and the done run(s) that name it. Raises StorageRefused."""
-    video_id = name.rpartition(".")[0]
-    if Path(name).name != name or not downloader.is_final_name(video_id, name):
+    """Delete one finished file and the done run(s) that name it. Raises StorageRefused.
+
+    The name must EXACTLY equal the name of a finished file in the folder (list_finals, the stored case), and the video id is taken from
+    that entry, not from the request: on Windows a wrong-case name finds the same file, but the stage runs and the open-run guard are
+    keyed by the id's own case, so a wrong-case request would delete the file and leave its run (a dead link) or skip the guard."""
+    guess = name.rpartition(".")[0]
+    if Path(name).name != name or not downloader.is_final_name(guess, name):
         raise StorageRefused(400, "Not a downloaded file name")
-    path = Path(folder or downloader.downloads_dir()) / name
-    if not path.is_file():
+    entry = next((f for f in downloader.list_finals(folder) if f["name"] == name), None)
+    if entry is None:
         raise StorageRefused(404, "No such downloaded file")
+    video_id = entry["video_id"]
+    path = Path(folder or downloader.downloads_dir()) / entry["name"]
     if await stage_runs.has_open_run(db, video_id, "download"):
         raise StorageRefused(409, "This video is being downloaded right now: wait for it to finish")
     try:
