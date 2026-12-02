@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, Routes, Route } from 'react-router-dom'
 import HistoryPage from '../pages/HistoryPage'
 import * as api from '../api'
 
@@ -56,5 +56,47 @@ describe('HistoryPage bulk queue', () => {
     await renderAndSelectAll()
     fireEvent.click(screen.getByText('Queue (2)'))
     expect(await screen.findByText(/Failed to add to queue/)).toBeTruthy()
+  })
+})
+
+describe('HistoryPage download-only entries', () => {
+  const only = { video_id: 'noSubs00001', url: 'https://www.youtube.com/watch?v=noSubs00001', title: 'No subtitles video', author: 'Ann',
+    language: null, char_count: null, download_only: true, created_at: '2026-11-03T10:00:00' }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(api.getHistory).mockResolvedValue({ page: 1, items: [items[0], only] } as never)
+  })
+
+  it('shows a "download only" badge and a link to the saved file, and no text details, on that row only', async () => {
+    render(<MemoryRouter><HistoryPage /></MemoryRouter>)
+    await screen.findByText('No subtitles video')
+    expect(screen.getAllByText('download only')).toHaveLength(1)
+    const link = screen.getByRole('link', { name: 'Get the saved file of No subtitles video' })
+    expect(link.getAttribute('href')).toBe('/api/downloads/noSubs00001')
+    const row = screen.getByText('No subtitles video').closest('div.group')!
+    expect(row.textContent).not.toContain('chars')
+    expect(row.querySelector('[title="Summary: not run"]')).toBeNull()                  // no stage checks for a video with no text
+    const normal = screen.getByText('A YouTube video').closest('div.group')!
+    expect(normal.querySelector('[title="Summary: not run"]')).not.toBeNull()
+    expect(screen.queryByRole('link', { name: /Get the saved file of A YouTube video/ })).toBeNull()
+  })
+
+  it('the link does not open the result page, the row does', async () => {
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <Routes>
+          <Route path="/" element={<HistoryPage />} />
+          <Route path="/result/:id" element={<div>RESULT PAGE</div>} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    await screen.findByText('No subtitles video')
+    const link = screen.getByRole('link', { name: 'Get the saved file of No subtitles video' })
+    link.addEventListener('click', e => e.preventDefault())               // (jsdom cannot download: only the page's own handling is tested)
+    fireEvent.click(link)
+    expect(screen.queryByText('RESULT PAGE')).toBeNull()
+    fireEvent.click(screen.getByText('No subtitles video'))
+    expect(await screen.findByText('RESULT PAGE')).toBeTruthy()
   })
 })

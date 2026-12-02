@@ -17,6 +17,7 @@ import { queuedLineVisible, queuedStagesRunning, QueuedMsg } from '../components
 import { TabsBar } from '../components/result/TabsBar'
 import { TabContent } from '../components/result/TabContent'
 import { StageTable } from '../components/result/StageTable'
+import { DownloadOnlyResult } from '../components/result/DownloadOnlyResult'
 import { ChatInputBar } from '../components/result/ChatInputBar'
 import { useResultChat } from '../components/result/useResultChat'
 import { useResultHandlers } from '../components/result/useResultHandlers'
@@ -303,6 +304,9 @@ export default function ResultPage() {
       <span className="material-symbols-outlined text-secondary pulse-dot" style={{ fontSize: 32 }}>hourglass_top</span>
     </div>
   )
+
+  // No subtitles, only the saved file: a minimal page (no tabs, no actions, no steps table)
+  if (result.download_only) return <DownloadOnlyResult result={result} />
 
   // ── Derived values ──────────────────────────────────────────────────────────
   const cleanupDuration  = result.cleanup_duration_seconds ?? localCleanupDuration

@@ -28,4 +28,11 @@ describe('queueAddMessage (History, add by id)', () => {
     ] })
     expect(msg).toBe('Added 1 video to queue (1 already in the queue: summary) (2 not added: a later step is already queued and would run first)')
   })
+
+  it('says that a download-only video takes no text step, not that it is queued', () => {
+    const msg = queueAddMessage({ added: 0, duplicates: ['a'], missing: [], duplicate_details: [
+      { video_id: 'a', reason: 'download_only', stages: [], message: 'This video was only downloaded' },
+    ] })
+    expect(msg).toBe('Nothing added to the queue (1 not added: download only, no subtitles to clean, summarize or draw)')
+  })
 })

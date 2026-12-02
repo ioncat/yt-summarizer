@@ -74,6 +74,10 @@ async function renderPage() {
 
 const btn = (name: string | RegExp) => screen.getByRole('button', { name })
 
+const doneDownload = { attempt: 1, status: 'done', queue_item_id: 3, model: null, started_at: '2026-01-02T10:00:00', finished_at: '2026-01-02T10:01:00',
+  error_code: null, error_text: null, progress_done: null, progress_total: null, runs: 1, last_done: null,
+  meta: { file: 'abc123.mp4', size: 3 * 1024 * 1024, format: 'mp4', quality: '720p' } }
+
 describe('ResultPage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -772,5 +776,26 @@ describe('ResultPage', () => {
         expect(sent.map(x => x.role)).toEqual(['system', 'user', 'assistant', 'user', 'user'])
       })
     })
+  })
+
+  it('download-only entry: a minimal page with the title, the file and its link, and no tabs, actions or steps table', async () => {
+    setResult({ download_only: true, formatted_text: null, char_count: null, stages: { download: doneDownload } })
+    await renderPage()
+    expect(screen.getByText('download only')).toBeTruthy()
+    expect(screen.getByText('abc123.mp4', { exact: false })).toBeTruthy()
+    expect(screen.getByText(/mp4, 720p/)).toBeTruthy()
+    expect(screen.getByText(/3\.0 MB/)).toBeTruthy()
+    const link = screen.getByRole('link', { name: 'Get the saved file' })
+    expect(link.getAttribute('href')).toBe('/api/downloads/abc123')
+    expect(screen.queryByRole('button', { name: /Subtitles|Summary|Mind map|Chat/ })).toBeNull()      // no tabs
+    expect(screen.queryByText('Steps')).toBeNull()                                                    // no steps table
+    expect(screen.queryByText('Formatted subtitle text')).toBeNull()
+  })
+
+  it('download-only entry whose file is gone says so', async () => {
+    setResult({ download_only: true, formatted_text: null, char_count: null, stages: {} })
+    await renderPage()
+    expect(screen.getByText('The saved file is not available any more.')).toBeTruthy()
+    expect(screen.queryByRole('link', { name: 'Get the saved file' })).toBeNull()
   })
 })
