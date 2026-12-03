@@ -33,6 +33,8 @@ export type RunState = {
   /** Started processes, each with its Windows creation time: teardown kills a PID only if that time still matches. */
   procs: { pid: number; created: string }[];
   liveSnapshot: Record<string, [string, number][]> | null;
+  /** app/frontend file names and sizes (without node_modules contents) before the UI run, compared at the end. */
+  frontendSnapshot?: [string, number][];
 };
 
 export function readState(): RunState {

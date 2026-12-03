@@ -7,7 +7,7 @@ import {
   BACKEND_PORT, CSC, E2E_DIR, FAKE_MODEL, FRONTEND_PORT, LIVE_BACKEND_PORT, OLLAMA_PORT, REPO, RUN_ROOT, STATE_FILE,
   VENV_PYTHON, processCreated, type RunState,
 } from './helpers/env';
-import { assertTestPortsFree, assertUnderRun, portOpen, snapshotLive } from './helpers/guards';
+import { assertTestPortsFree, assertUnderRun, portOpen, snapshotFrontend, snapshotLive } from './helpers/guards';
 
 const COPY_EXCLUDE_DIRS = new Set(['.venv', 'venv', 'data', '__pycache__', '.pytest_cache', 'node_modules']);
 const COPY_EXCLUDE_FILE = /\.(db|sqlite\d?|sqlite-wal|sqlite-shm|log|pyc)$|\.sqlite/i;
@@ -34,7 +34,10 @@ export default async function globalSetup(): Promise<void> {
   // A state file left by a hard-killed run names PIDs that Windows may have reused: forget it before anything else, so a run
   // that stops at a guard below never hands old PIDs to the teardown. (Leftover processes still hold their ports: the guard sees it.)
   if (fs.existsSync(STATE_FILE)) fs.rmSync(STATE_FILE, { force: true });
-  const withUi = process.env.E2E_UI === '1';
+  // the UI group needs the frontend; a run of the API project alone skips it
+  const projects = process.argv.flatMap((a, i, all) =>
+    a.startsWith('--project=') ? [a.slice('--project='.length)] : a === '--project' ? [all[i + 1]] : []);
+  const withUi = projects.length === 0 || projects.includes('ui');
   await assertTestPortsFree(withUi ? [BACKEND_PORT, OLLAMA_PORT, FRONTEND_PORT] : [BACKEND_PORT, OLLAMA_PORT]);
   if (!fs.existsSync(VENV_PYTHON)) throw new Error(`e2e setup: backend venv python not found at ${VENV_PYTHON}`);
   if (!fs.existsSync(CSC)) throw new Error(`e2e setup: csc.exe not found at ${CSC} (needed to build the fake yt-dlp)`);
@@ -145,6 +148,39 @@ export default async function globalSetup(): Promise<void> {
   if (!reported || path.resolve(reported) !== path.resolve(sttCache)) throw new Error(`e2e guard: test backend stt_cache_path is ${reported}`);
   assertUnderRun('speech-to-text cache', reported);
 
-  // 8. the frontend (UI tests only, part 3): Vite from app/frontend, cache under the run folder
-  if (withUi) throw new Error('e2e setup: the UI group is not built yet (part 3)');
+  // 8. the frontend (UI tests): the app's own Vite and vite.config.ts, run through a small config of the run that changes only
+  // the port, the proxy target and the cache folder. Vite bundles that config next to itself (in the run folder), so nothing is
+  // written into app/frontend; the run checks that at the end (frontendSnapshot).
+  if (withUi) {
+    const frontend = path.join(REPO, 'app', 'frontend');
+    const viteBin = path.join(frontend, 'node_modules', 'vite', 'bin', 'vite.js');
+    if (!fs.existsSync(viteBin)) throw new Error(`e2e setup: Vite not found at ${viteBin} (run npm install in app/frontend)`);
+    const cacheDir = path.join(runDir, 'vite-cache');
+    const configFile = path.join(runDir, 'vite.e2e.config.mjs');
+    assertUnderRun('Vite cache', cacheDir);
+    const fwd = (p: string) => JSON.stringify(p.split(path.sep).join('/'));
+    fs.writeFileSync(configFile, `// written by e2e/global-setup.ts for run ${runId}
+import appConfig from ${fwd(path.join(frontend, 'vite.config.ts'))};
+export default async (env) => {
+  const c = typeof appConfig === 'function' ? await appConfig(env) : appConfig;
+  return {
+    ...c,
+    root: ${fwd(frontend)},
+    cacheDir: ${fwd(cacheDir)},
+    clearScreen: false,
+    server: { ...(c.server || {}), host: '127.0.0.1', port: ${FRONTEND_PORT}, strictPort: true, hmr: false,
+              proxy: { '/api': 'http://127.0.0.1:${BACKEND_PORT}' } },
+  };
+};
+`);
+    state.frontendSnapshot = snapshotFrontend(frontend);
+    save();
+    track(startProcess(process.execPath, [viteBin, '--config', configFile],
+      { cwd: runDir, env: { ...process.env, FRONTEND_PORT: String(FRONTEND_PORT), BACKEND_PORT: String(BACKEND_PORT) },
+        log: path.join(logDir, 'vite.log') }));
+    save();
+    await waitHttp(`http://127.0.0.1:${FRONTEND_PORT}/`, 60000, 'test frontend (Vite)');
+    const viaProxy = await (await fetch(`http://127.0.0.1:${FRONTEND_PORT}/api/settings`)).json();
+    if (viaProxy.app?.ollama_url !== ollamaUrl) throw new Error('e2e guard: the test frontend does not proxy to the test backend');
+  }
 }

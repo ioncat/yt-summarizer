@@ -49,3 +49,20 @@ export function diffSnapshots(before: Record<string, [string, number][]>, after:
   }
   return lines.join('; ');
 }
+
+/** What Vite could leave in app/frontend: the top-level names inside node_modules (a .vite or .vite-temp cache folder) and any
+ *  bundled-config file (*.timestamp-*). Only these are compared, because the Developer may edit app/frontend sources meanwhile. */
+export function snapshotFrontend(frontend: string): [string, number][] {
+  const out: [string, number][] = [];
+  for (const n of fs.readdirSync(path.join(frontend, 'node_modules'))) out.push([`node_modules/${n}`, 0]);
+  const walk = (dir: string, rel: string) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const r = rel ? `${rel}/${e.name}` : e.name;
+      if (r === 'node_modules') continue;
+      if (e.isDirectory()) walk(path.join(dir, e.name), r);
+      else if (/\.timestamp-/.test(e.name)) out.push([r, 0]);
+    }
+  };
+  walk(frontend, '');
+  return out.sort((a, b) => a[0].localeCompare(b[0]));
+}
