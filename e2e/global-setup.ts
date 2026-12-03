@@ -63,6 +63,10 @@ export default async function globalSetup(): Promise<void> {
     },
   });
 
+  // the MCP server file too (the tests call its tools against the test backend; never the live one)
+  const mcpServer = path.join(runDir, 'app', 'mcp_server.py');
+  fs.copyFileSync(path.join(REPO, 'app', 'mcp_server.py'), mcpServer);
+
   // 2. the fake yt-dlp: a real exe, so no cmd.exe reads its arguments
   const ytdlpExe = path.join(binDir, 'yt-dlp.exe');
   execFileSync(CSC, ['-nologo', `-out:${ytdlpExe}`, path.join(E2E_DIR, 'fakes', 'FakeYtDlp.cs')], { stdio: 'pipe' });
@@ -79,7 +83,7 @@ export default async function globalSetup(): Promise<void> {
   const ollamaUrl = `http://127.0.0.1:${OLLAMA_PORT}`;
   const backendUrl = `http://127.0.0.1:${BACKEND_PORT}`;
   const dbPath = path.join(dataDir, 'db', 'e2e.sqlite');
-  const state: RunState = { runId, runDir, dataDir, binDir, ytdlpExe, dbPath, backendUrl, ollamaUrl, procs, liveSnapshot };
+  const state: RunState = { runId, runDir, dataDir, binDir, ytdlpExe, dbPath, mcpServer, logDir, backendUrl, ollamaUrl, procs, liveSnapshot };
   const save = () => fs.writeFileSync(STATE_FILE, JSON.stringify(state, null, 2));
   save();
 
@@ -99,6 +103,10 @@ export default async function globalSetup(): Promise<void> {
     YT_SUMMARIZER_LOG_DIR: logDir,
     BACKEND_PORT: String(BACKEND_PORT),
     PYTHONDONTWRITEBYTECODE: '1',
+    // speech-to-text never downloads a model and never reads the owner's model cache: an empty cache in the run folder, offline
+    HF_HOME: path.join(runDir, 'hf-cache'),
+    HF_HUB_OFFLINE: '1',
+    TRANSFORMERS_OFFLINE: '1',
   };
   track(startProcess(VENV_PYTHON, ['-m', 'uvicorn', 'main:app', '--host', '127.0.0.1', '--port', String(BACKEND_PORT)],
     { cwd: backendDir, env, log: path.join(logDir, 'backend.log') }));

@@ -26,6 +26,8 @@ export type RunState = {
   binDir: string;
   ytdlpExe: string;
   dbPath: string;
+  mcpServer: string;
+  logDir: string;
   backendUrl: string;
   ollamaUrl: string;
   /** Started processes, each with its Windows creation time: teardown kills a PID only if that time still matches. */

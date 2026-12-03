@@ -1,10 +1,11 @@
 // Fake Ollama for the e2e tests: node http server on 127.0.0.1:<port> (argv[2]). No model, no GPU, no network.
 // Endpoints the backend uses: GET /api/tags, POST /api/show, POST /api/chat (stream false: one JSON; stream true: NDJSON).
 // Magic words anywhere in the request messages change the answer:
-//   E2E_SLOW    -> waits 20 s before answering (to test Stop on an LLM stage)
+//   E2E_SLOW    -> waits 12 s before answering (to test Stop on an LLM stage)
 //   E2E_EMPTY   -> an empty answer
 //   E2E_HTTP500 -> HTTP 500
 //   E2E_XSS     -> the answer carries HTML (<img src=x onerror=...>) to prove it is never rendered as HTML
+// A model other than e2e-fake:* gets HTTP 404 "model not found", like the real Ollama.
 // GET /__calls returns how many /api/chat calls came in (the tests read it); every request is logged to stdout.
 import http from 'node:http';
 
@@ -50,9 +51,10 @@ const server = http.createServer(async (req, res) => {
     chatCalls += 1;
     let body = {};
     try { body = JSON.parse(raw || '{}'); } catch { return json(400, { error: 'bad json' }); }
+    if (body.model && !String(body.model).startsWith('e2e-fake')) return json(404, { error: `model '${body.model}' not found` });
     const { all, text } = answerFor(body);
     if (all.includes('E2E_HTTP500')) return json(500, { error: 'e2e forced failure' });
-    if (all.includes('E2E_SLOW')) await sleep(20000);
+    if (all.includes('E2E_SLOW')) await sleep(12000);
     const content = all.includes('E2E_EMPTY') ? '' : text;
     const base = { model: body.model || MODEL, created_at: new Date().toISOString() };
     if (!body.stream) {
