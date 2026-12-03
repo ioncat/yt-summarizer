@@ -75,6 +75,8 @@ Labels: `by-backend` | Commit: `c9b0a92`
 
 Owner 2026-11-05 (night): no second Developer for now (revisit after NS-11 stage 7). Automated tests (Playwright and API, folder `e2e/`) are QA's task: the plan and the build both start after NS-11 stage 7 is accepted; until then QA keeps checking stages. Row for QA in `docs/delivery/AGENT_RULES.md` already lists `e2e/` (581cef9).
 
+Owner 2026-12-02, current order: 1 download-only History entry + Downloads card (✅ done); 2 QA autotests in `e2e/` (in progress, part 1 done); 3 docs sync (CHANGELOG, BACKLOG); 4 NS-23 file names by video title. Only on the owner's decision: 5 mind map in parts for long texts; 6 small items (Stop waits for the paragraph to end, music.youtube.com links refused, Processing page for YouTube); 7 NS-27 error monitoring; 8 NS-19 STT word list; 9 NS-25 step 7 drop the old status columns (needs the owner's yes and a backup first).
+
 ### Step 3 — Restructure, no new features (after step 2 is merged)
 
 **NS-12 — Split api.py into modules (1,644 lines)**
@@ -95,7 +97,7 @@ Left alone (own items later): cookie upload uses raw `fetch`; `StagePanel`/`File
 Origin: Code Reviewer, 2026-11-01 (NS-13 review; the same two errors exist before NS-13)
 Value: the production build and any CI step pass; `tsc` no longer leaves stray `.js` files next to sources
 Fix: `@testing-library/jest-dom` asks for jest types while the project uses vitest: add the vitest globals types / jest-dom vitest entry to `tsconfig`; make `tsc` not emit (`--noEmit`)
-Labels: `by-frontend` | Status: 🔴 Open | Order: small, after NS-14
+Labels: `by-frontend`, `reviewed` | Status: ✅ Done · reviewed 2026-11-06 (`77a71ea`: `tsc --noEmit` passes; see CHANGELOG)
 
 **NS-14 — Split ResultPage.tsx (1,276 lines)**
 Origin: Owner, 2026-10-30 ("split the large files"); addresses review root cause 2
@@ -116,7 +118,7 @@ Fix (in order):
 Stage 0 done 2026-11-01 (tests only, no production change): baseline tests `11d6d63`, `95b1066`, review follow-ups `29314af`; backend 155 and MCP 12 tests pass. Reviewed: clean. Map: MCP uses only the BackgroundTasks copy (no third path); the queue cannot handle local files (`local://` rejected), so file cleanup/summary/mind map/transcribe exist only in the BackgroundTasks copy; the ProcessingPage `startCleanup`/`startSummary` chain is dead code. Divergences ranked (8 data-affecting, 5 visible) are pinned as `# BASELINE: known bug` tests. Waiting for the owner's decisions on the divergences before stage 1
 Planned order (one commit per stage, review + QA after each): 0 delete the dead ProcessingPage chain; 1 queue items by `video_id` (local files) and fix the History bulk id; 2 mind map; 3 summary; 4 cleanup (DB-backed progress first); 5 file transcription; 6 re-extract/re-transcribe; 7 YouTube extract (`/api/process`, MCP and HomePage change with it)
 Owner decisions 2026-11-05 (all nine approved as written): 1 cancel in the queue works as in the background copy (status resets, the previous text stays; base for NS-16); 2 progress is kept in the DB, counters shown on the result page and in the queue; 3 status `processing` is set at once on the request; 4 mind map returns the saved map until Regenerate is pressed; 5 silent skips become an explicit `failed` with a message; 6 local files become normal queue items (by `video_id`); 7 forced re-extract replaces the data in place (no second `subtitles_formatted` row); 8 default language `auto` everywhere; 9 the stage order above.
-Labels: `by-backend` | Status: 🟡 Stages 0-4a done and reviewed (2026-11-05, see CHANGELOG); 4b committed, not reviewed; next stages 5 (file transcription), 6 (re-extract), 7 (YouTube extract, `/api/process`, MCP, HomePage) | Depends on: NS-12
+Labels: `by-backend`, `reviewed` | Status: ✅ Done · reviewed: stages 0-7 (stages 5-7 on 2026-11-05/06, see CHANGELOG); every stage runs only through the queue | Depends on: NS-12
 
 Stage 1 (commits f245cb1, 149206f, d3fba36, b5ec2b4): reviewed CLEAN; QA 2026-11-05: bulk from History (local file + YouTube), queue rows, cleaned text and summary of a local file, re-queue of a queued file, normal URL on Home pass; the 409 on Home is `POST /api/process` for a video already in History (intended); check 'stage-only item whose video is gone' not run (QA may not delete data, covered by unit tests); regression S4, S6-S8 not run. Low findings left for later: no cap on `video_ids`/`urls` in `/api/queue/bulk` (40,000 ids give a 500; add `Field(max_length=500)`); `force` is ignored with `video_ids`; `duplicates` mixes URLs and ids; whitespace-only ids return 200 with added 0; no lock against two simultaneous bulk calls with the same id (one duplicate item at worst).
 
@@ -128,13 +130,13 @@ Stage 1 (commits f245cb1, 149206f, d3fba36, b5ec2b4): reviewed CLEAN; QA 2026-11
 Origin: Owner, 2026-10-31 (found in live use); noted in new-start.md
 Value: MCP callers can get the full transcript instead of just the summary; current `include_text=true` silently returns the summary
 Fix: add `kind: Literal["subtitles","cleaned","summary","mindmap"] = "cleaned"` to `get_result`; return the matching field from the DB row
-Labels: `by-mcp` | Status: 🔵 Planned | Depends on: NS-11
+Labels: `by-mcp` | Status: ⚪ Superseded by NS-29 (no work left here)
 
 **NS-16 — One cancel mechanism, two kinds of button** (🔴 first item after NS-11)
 Origin: Owner, 2026-11-01 ("the cancel button is a very important element; one global button, one global mechanism; the button on the video/audio page cancels whatever process of this item is in the queue"); found by QA baseline S6 (no cancel for a running job anywhere in the UI; Epic 12 had "Stop" on the result page)
 Value: any running or waiting job can be stopped from the UI, from the queue and from the page of its video or audio, whatever the stage (extract, transcribe, cleanup, summary, mind map)
 Fix: one cancel path in the backend, in the queue (cancel a pending job = remove; cancel a running job = set a cancel flag that the stage checks, status ends `cancelled`, never stuck in `processing`); the same endpoint serves both buttons. UI: a Cancel button on every active row of the queue page, and a Stop button on the result page whenever a job of this video is pending or running (cancels that job). QA S6 becomes a real scenario: start cleanup of the 3:33 video, press Stop, status returns to idle
-Labels: `by-backend`, `by-frontend` | Status: 🔵 Planned | Depends on: NS-11 (the single pipeline gives the single cancel path)
+Labels: `by-backend`, `by-frontend`, `reviewed` | Status: ✅ Done · reviewed 2026-11-06 (one cancel path, Queue Cancel buttons, "Cancel all jobs"; see CHANGELOG)
 
 **NS-17 — UI fixes found by the QA baseline (2026-11-01)** (start only after the refactor is finished and accepted)
 Origin: Owner, 2026-11-01 ("write all the small remarks into the backlog and fix them after the refactoring ends successfully"); QA baseline report
@@ -158,7 +160,7 @@ Items, each a small separate commit:
 16. QA 2026-11-05: browser console shows `<g> attribute transform: Expected number, "translate(NaN,NaN) scale(...)"` from the mind map (10 of 11 buffered errors on /queue; new compared with 2026-11-01); same family as item 10 (markmap drawn while hidden or with zero size); re-check on a fresh load of a Result page
 17. QA 2026-11-05: summary on a short video takes 8 s with gemma4:e4b (baseline 3 s with e2b): the summarization model in Settings is now e4b; not a defect, note for timing comparisons
 18. QA 2026-11-05 (stage 2): on a video with no cleaned text the Summarize button does nothing: no request, no message (cause unknown; may predate stage 2); show feedback or the missing step. Item 10/16 family seen again: four `SVGLength` errors from markmap while regenerating and stopping mind maps
-Labels: `by-frontend` (item 3 may need `by-backend`) | Status: 🔵 Planned | Depends on: NS-11, NS-13, NS-14 (most of these touch the pages being split)
+Labels: `by-frontend` (item 3 may need `by-backend`), `reviewed` | Status: ✅ Done · reviewed 2026-11-06 (items 1-3, 5-8, 10, 12, 13, 16, 18; item 4 by NS-24, item 14 by NS-26; see CHANGELOG). Not done: item 11 (clear finished rows, needs the owner) and item 15 (broken markdown at the start of a summary)
 
 **NS-19 — Word list for speech-to-text** (idea, after the refactor; a new feature)
 Origin: Owner, 2026-11-01 (QA baseline S5: "Claude Code" heard as "PlotCode"; the owner says no transcriber he has tried recognises this name)
@@ -181,7 +183,7 @@ Labels: `by-backend`, `reviewed` | Status: ✅ Done · reviewed
 Origin: Code Reviewer, 2026-11-01 (NS-11 stage 0 review)
 Value: the suite is reliable in any order and in parallel runs
 Fix: `test_summary::test_summary_uses_cleaned_text_when_available`, `test_queue::test_queue_bulk_add`, `test_process::test_process_new_video` fail (409 instead of 200) when the whole suite runs in reverse order, also at `11d6d63~1`; make each test own its data. Also `_setup` in the baseline tests changes shared settings without restoring them
-Labels: `by-backend` | Status: 🔴 Open | Order: after NS-11
+Labels: `by-backend`, `reviewed` | Status: ✅ Done · reviewed 2026-11-06 (tests start from seeded settings; `tools/check_test_order.py`; see CHANGELOG)
 
 **NS-23 — Downloaded files keep the video's original title** (feature, after the refactor)
 Origin: Owner, 2026-11-04
@@ -205,7 +207,7 @@ Not found: any cap. The failure the owner saw is not reproduced yet; to do (0, f
 Bug seen 2026-11-05 (owner screenshot, `localhost:3001/result/https:/www.youtube.com/live/Ifr9JgTm2TE`, blank page; CTO checked the code and the DB): the owner added `https://www.youtube.com/live/Ifr9JgTm2TE`, which was already processed on 2026-10-30; the server answered `duplicates`, and `HomePage.tsx` (lines 150-153 and 171-174) takes the id with `replace(/.*[?&]v=/, '')`, which only works for `watch?v=` links; for `/live/`, `youtu.be/` and `/shorts/` links the whole URL becomes the id and the page opens `/result/<full URL>` and stays empty. Fix: the server returns the video id for each duplicate (or the client uses one shared id parser for all URL forms); the result route must show "not found" instead of a blank page. Also: a duplicate should say "already processed, open it / process again" instead of jumping away
 Owner, 2026-11-05: a "New" button in the header of the Processing Queue page (next to "Retry failed", "Clean failed", "Clear pending", "Home"). It adds a video with the default pipeline that is already chosen in Settings (`queue_default_pipeline`), without leaving the queue. Why: the owner adds a video, goes to the queue to see that it arrived, and from there adds the next one. Fits the quick one-by-one add (step 0 above): the button opens a small field for one URL (or the bulk window), Enter adds it, the row appears in the table at once, the page stays; skip reasons are shown per URL
 NS-24a done 2026-11-05 (commits 23ea03e..4c8c725, reviewed clean, QA on screens): duplicate id bug, "Not found" page, New button (uses Home's pipeline choice), Home stays after an add through the queue. Left for NS-24b (with NS-11 stage 7): with "extract only" (no auto pipeline) Home still uses the direct `/api/process` path, which on a known link jumps to the result page and does not stay with an "already processed" note (QA 1a); `processVideo` and the MCP connect call still read the raw `detail` (a 422 there may print an object text)
-Labels: `by-backend`, `by-frontend` | Status: 🔵 Planned | Depends on: NS-11, NS-17 item 4 (same form)
+Labels: `by-backend`, `by-frontend`, `reviewed` | Status: ✅ Done · reviewed: NS-24a 2026-11-05; NS-24b and the remainder 2026-11-06 (one form for a link or a list, per-link report; see CHANGELOG)
 
 **NS-26 — Empty answers from the model: send `num_ctx`, report the real reason** (bug, small, urgent; start now, before NS-11 stage 1)
 Origin: Owner, 2026-11-05 (video `jZ0pSd8iw3U`: summary and mindmap `failed`); CTO root-cause check, see NS-17 item 14
@@ -216,7 +218,7 @@ Not in scope: the per-stage status table (NS-25), the queue showing `done` after
 Done 2026-11-05: `90c7437` (num_ctx helper in all four Ollama call sites), `7d26488` (empty answer = own error, shown on the result page; 3 columns `cleanup_error`, `summary_error`, `mindmap_error`, temporary until NS-25). Review: fix cleanup empty answers first (Medium) plus four Lows; follow-up commit sent to Developer (cleanup fails when most paragraphs are empty; `llm_max_num_ctx` clamped to 4096..upper bound; chat keeps `chat_num_ctx` as a floor; log truncated answers; hint in the message)
 Left for later (CTO decision 2026-11-05): UI field for `llm_max_num_ctx` and the label of `chat_num_ctx` (Settings → General; with NS-17); benchmark ignores the limit; an empty answer in chat is passed through; inputs above the biggest bucket are cut by Ollama (log warning only); queue item stays `done` after failed stages (NS-25). Before the first restart on the live DB: back up `app/data/db` (rule 11), the migration only adds 3 columns and was rehearsed on a copy
 Closed 2026-11-05: follow-ups `41ae0bf` (cleanup fails when most paragraphs are empty, `llm_max_num_ctx` clamped 4096..65536, chat keeps `chat_num_ctx` as a floor, truncated-answer warning, hint text) and `552d34a` + `8b45c65` (chat upper bound `max(chat_num_ctx, llm_max_num_ctx)`, `chat_num_ctx` validated, hint reworded, two tests; `8b45c65` repairs a syntax slip in `552d34a`, which does not build on its own: mind it in `git bisect`). Re-review clean. QA on the live app (2026-11-05): `jZ0pSd8iw3U` and `1C3Aj50pcnc` now get summary and mindmap, S1-S4 and a full queue run pass; the new empty-answer text itself was not seen live (only mocked tests). Tests: backend 193, MCP 12, frontend 44. Also left for NS-25: a cleanup whose paragraphs mostly failed by network error or timeout still ends `done` with the original text
-Labels: `by-backend`, `reviewed` | Status: ✅ Done · reviewed | Depends on: nothing
+Labels: `by-backend`, `reviewed` | Status: ✅ Done · reviewed; leftovers (Settings field for the limit, benchmark, chat empty answer, `context_too_small`) done and reviewed 2026-11-06, error names the limit to use 2026-12-02 (see CHANGELOG) | Depends on: nothing
 
 **NS-25 — Per-stage status table and an honest queue status** (after NS-26, inside or right after NS-11)
 Origin: Owner, 2026-11-05 ("a table for the four stages: type, status, failure reason, to diagnose quickly"); CTO check of `jZ0pSd8iw3U`
@@ -225,7 +227,7 @@ Today: queue items 208 and 210 are `done` with no error although summary and min
 Plan: one table `processing_stages` (video id, stage: extract/transcribe/cleanup/summary/mindmap, status, started, finished, model, error code, error text, attempt, queue item id), one row per run, history kept; reason codes `empty_answer`, `context_too_small`, `model_missing`, `timeout`, `no_subtitles`, `ollama_down`, `cancelled`, `unexpected`; the result page shows the four stages as a small table; the queue item ends `done` only when all chosen stages are `done`, otherwise `partial` with the failed stage named; the old columns are filled from the table or dropped in one reviewed migration (back up first, rule 11)
 Carry into NS-25 (stage 3 review): after a failed regeneration `summary_model` (and `cleanup_model`, mind map model if stored) shows the model of the failed attempt while the saved text is from an older run; the stage table keeps one row per run, so the shown model must come from the last successful run. Also: Stop during an earlier stage of a multi-stage item does not stop the later summary or mind map (NS-16).
 Carry into NS-25 (stage 4a review): in the by-id "cleanup then summarize" item a cleanup failure leaves `summary_status`/`summary_error` empty (the by-id add does not set the summary to processing, so no "earlier stage failed" note); the by-id add is video-wide, not stage-aware (a queued mind map blocks "cleanup then summarize" as a duplicate, while the single-stage buttons allow parallel stages), and its message names no stage.
-Labels: `by-backend`, `by-frontend` | Status: 🟡 Steps 1-6 and fixes done and reviewed 2026-11-05; last fixes `1ebc126`, `a459b88`, `7b1647a` and stage 4b `ad8e65a`..`09972cd` await review and QA; step 7 (drop the old status columns) on hold until the owner says yes (backup first) | Depends on: NS-26; fits NS-11 (state in the DB, not in module dicts)
+Labels: `by-backend`, `by-frontend` | Status: ✅ Steps 1-6, stage 4b and all fixes done and reviewed (2026-11-05, see CHANGELOG); step 7 (drop the old status columns) on hold until the owner says yes (backup first) | Depends on: NS-26; fits NS-11 (state in the DB, not in module dicts)
 
 **NS-27 — Error monitoring** (idea, after NS-25; groundwork for a multi-user service)
 Origin: Owner, 2026-11-05 ("if this becomes a multi-user service we must know where things fail and why")
@@ -244,7 +246,7 @@ Research done 2026-11-05 (Developer, private copy of backend + DB, fake Ollama; 
 Fix list by value: (1) WAL + `busy_timeout` 30 s + `synchronous=NORMAL` with a test (persistent DB change: back up first, rule 11); (2) retry on a lock and 503 "database busy" instead of a bare 500; (3) one shared `httpx` client (or `verify=False` for Ollama over http); (4) frontend: timeout, "Adding…" state, clear error with Retry, one poll at a time and ignore stale answers; (5) log unhandled exceptions to `backend.log` and keep pytest out of the live log; (6) do not run the daily backend with `--reload` while real work is queued (owner's launcher, local file).
 Done 2026-11-05: fix list items 1-5 (commits in CHANGELOG), reviewed clean, QA passed. Item 6 (`--reload` in the owner's launcher) is the owner's local choice. Left for later: New form shows only the last add's message (earlier outcome replaced); `force` add path not atomic; `processVideo` and the MCP connect call read the raw `detail`.
 Related: NS-24 (quick one-by-one add, "New" button), NS-25 (stage table), NS-11 (one pipeline, state in the DB)
-Labels: `by-backend`, `by-frontend` | Status: 🔵 Planned | Depends on: NS-11
+Labels: `by-backend`, `by-frontend`, `reviewed` | Status: ✅ Done · reviewed 2026-11-05 (fix list items 1-5; see CHANGELOG) | Depends on: NS-11
 
 
 **NS-29 — The agent (MCP) chooses what it gets** (feature, 🔴 high by owner, runs next to NS-11; touches only `app/mcp_server.py`, `app/tests`)
@@ -256,7 +258,7 @@ Done when: tests for each part, paging and defaults; real call from Claude Code 
 Origin: CTO, 2026-11-01; NS-12 review ("`result.py` 665 and `process.py` 459 lines, over the 400-line limit")
 Value: the rule "a file over about 400 lines is split" holds for the backend too
 Fix: split `routers/result.py` and `routers/process.py` by area; pure move, no behaviour change; the known bugs seen during NS-12 stay out of the move and become their own items: `upload_cookies` `db=None` default; `trigger_mindmap`/`trigger_reextract` skip the Ollama/model checks
-Labels: `by-backend` | Status: 🔵 Planned | Depends on: NS-11
+Labels: `by-backend`, `reviewed` | Status: ✅ Done · reviewed 2026-11-06 (pure moves to `queue.py`, `stt_models.py`, `result_stages.py`, `result_download.py`; see CHANGELOG)
 
 ---
 
