@@ -12,6 +12,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from services import downloader, stage_runs
+from services.download_names import friendly_name, title_of
 from services.download_only import download_only_ids
 
 
@@ -25,12 +26,14 @@ class StorageRefused(Exception):
 
 
 async def listing(db: AsyncSession, folder: str | None = None) -> dict:
-    """{"file_count", "total_mb", "files": [{"name", "video_id", "size", "link"}]}. `link` is the serving route when it would serve this
-    very file (a done download run names it), else None."""
+    """{"file_count", "total_mb", "files": [{"name", "video_id", "size", "link", "display_name"}]}. `link` is the serving route when it
+    would serve this very file (a done download run names it), else None. `display_name` is the name the user gets the file under
+    (NS-23: "<title> [<id>].<ext>"); `name` stays the name on disk, the one a delete takes."""
     files = downloader.list_finals(folder)
     for f in files:
         saved = await downloader.saved_file(db, f["video_id"], folder)
         f["link"] = f"/api/downloads/{f['video_id']}" if saved is not None and saved.name == f["name"] else None
+        f["display_name"] = friendly_name(await title_of(db, f["video_id"]), f["video_id"], f["name"].rsplit(".", 1)[-1])
     total = sum(f["size"] for f in files)
     return {"file_count": len(files), "total_mb": round(total / (1024 * 1024), 1), "files": files}
 
