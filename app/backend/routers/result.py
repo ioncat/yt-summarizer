@@ -11,6 +11,7 @@ from models.database import get_db
 from services.subtitle_extractor import extract_video_id, validate_youtube_url
 from services.video_service import delete_video, get_result, save_chat_history, clear_chat_history, toggle_favorite
 from services.reextract import reextract_progress_text
+from services.download_names import friendly_name
 
 logger = logging.getLogger("api")
 
@@ -28,6 +29,11 @@ async def get_video_result(video_id: str, db: Annotated[AsyncSession, Depends(ge
     if progress is not None:
         result["reextract_in_progress"] = True
         result["retranscribe_progress"] = progress
+    # NS-23: the name the saved file reaches the user under (display only; the file on disk stays <id>.<ext>)
+    saved = ((result.get("stages") or {}).get("download") or {}).get("last_done") or {}
+    file = (saved.get("meta") or {}).get("file")
+    result["download_name"] = (friendly_name(result.get("title"), video_id, file.rsplit(".", 1)[-1])
+                               if isinstance(file, str) and "." in file else None)
     return result
 
 

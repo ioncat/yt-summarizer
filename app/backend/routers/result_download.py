@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-import re
 import shutil
 import subprocess
 import tempfile
@@ -14,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.background import BackgroundTask
 
 from models.database import get_db
+from services.download_names import content_disposition, title_of
 from services.downloader import saved_file
 from services.subtitle_extractor import _ytdlp_cmd
 from services.video_service import get_app_setting, get_result
@@ -38,7 +38,9 @@ async def get_saved_download(video_id: str, db: Annotated[AsyncSession, Depends(
     if found is None:
         raise HTTPException(status_code=404, detail="No downloaded file for this video")
     media = "audio/mpeg" if found.suffix.lower() == ".mp3" else "video/mp4"
-    return FileResponse(path=str(found), media_type=media, filename=found.name)
+    # NS-23: the file on disk stays <id>.<ext>; the browser saves it as "<title> [<id>].<ext>"
+    disposition = content_disposition(await title_of(db, video_id), video_id, found.suffix)
+    return FileResponse(path=str(found), media_type=media, headers={"content-disposition": disposition})
 
 
 @router.get("/result/{video_id}/download")
@@ -56,8 +58,7 @@ async def download_video(
     if not url or url.startswith("local://"):
         raise HTTPException(status_code=400, detail="Download not available for local files")
 
-    title = result.get("title") or video_id
-    safe_title = re.sub(r'[\\/*?:"<>|]', "_", title)[:80]
+    title = result.get("title")
 
     ytdlp_path = await get_app_setting(db, "ytdlp_path")
     cookies_path = await get_app_setting(db, "cookies_path")
@@ -112,13 +113,11 @@ async def download_video(
             raise HTTPException(status_code=500, detail="No output file produced")
 
         out_file = files[0]
-        ext = out_file.suffix
-        download_name = f"{safe_title}{ext}"
 
         return FileResponse(
             path=str(out_file),
             media_type="video/mp4" if format == "mp4" else "audio/mpeg",
-            filename=download_name,
+            headers={"content-disposition": content_disposition(title, video_id, out_file.suffix)},   # NS-23: same name rule
             background=BackgroundTask(shutil.rmtree, tmpdir, True),
         )
     except HTTPException:
