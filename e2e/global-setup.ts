@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   BACKEND_PORT, CSC, E2E_DIR, FAKE_MODEL, FRONTEND_PORT, LIVE_BACKEND_PORT, OLLAMA_PORT, REPO, RUN_ROOT, STATE_FILE,
-  VENV_PYTHON, type RunState,
+  VENV_PYTHON, processCreated, type RunState,
 } from './helpers/env';
 import { assertTestPortsFree, assertUnderRun, portOpen, snapshotLive } from './helpers/guards';
 
@@ -31,6 +31,9 @@ function startProcess(cmd: string, args: string[], opts: { cwd: string; env: Nod
 }
 
 export default async function globalSetup(): Promise<void> {
+  // A state file left by a hard-killed run names PIDs that Windows may have reused: forget it before anything else, so a run
+  // that stops at a guard below never hands old PIDs to the teardown. (Leftover processes still hold their ports: the guard sees it.)
+  if (fs.existsSync(STATE_FILE)) fs.rmSync(STATE_FILE, { force: true });
   const withUi = process.env.E2E_UI === '1';
   await assertTestPortsFree(withUi ? [BACKEND_PORT, OLLAMA_PORT, FRONTEND_PORT] : [BACKEND_PORT, OLLAMA_PORT]);
   if (!fs.existsSync(VENV_PYTHON)) throw new Error(`e2e setup: backend venv python not found at ${VENV_PYTHON}`);
@@ -67,16 +70,21 @@ export default async function globalSetup(): Promise<void> {
   // 3. live listings, compared at the end (only when the owner's app is not running: it may write there itself)
   const liveSnapshot = (await portOpen(LIVE_BACKEND_PORT)) ? null : snapshotLive();
 
-  const pids: number[] = [];
+  const procs: RunState['procs'] = [];
+  const track = (pid: number) => {
+    const created = processCreated(pid);
+    if (!created) throw new Error(`e2e setup: process ${pid} ended right after it was started (see ${logDir})`);
+    procs.push({ pid, created });
+  };
   const ollamaUrl = `http://127.0.0.1:${OLLAMA_PORT}`;
   const backendUrl = `http://127.0.0.1:${BACKEND_PORT}`;
   const dbPath = path.join(dataDir, 'db', 'e2e.sqlite');
-  const state: RunState = { runId, runDir, dataDir, binDir, ytdlpExe, dbPath, backendUrl, ollamaUrl, pids, liveSnapshot };
+  const state: RunState = { runId, runDir, dataDir, binDir, ytdlpExe, dbPath, backendUrl, ollamaUrl, procs, liveSnapshot };
   const save = () => fs.writeFileSync(STATE_FILE, JSON.stringify(state, null, 2));
   save();
 
   // 4. fake Ollama
-  pids.push(startProcess(process.execPath, [path.join(E2E_DIR, 'fakes', 'fake-ollama.mjs'), String(OLLAMA_PORT)],
+  track(startProcess(process.execPath, [path.join(E2E_DIR, 'fakes', 'fake-ollama.mjs'), String(OLLAMA_PORT)],
     { cwd: runDir, env: { ...process.env }, log: path.join(logDir, 'fake-ollama.log') }));
   save();
   await waitHttp(`${ollamaUrl}/api/tags`, 10000, 'fake Ollama');
@@ -92,7 +100,7 @@ export default async function globalSetup(): Promise<void> {
     BACKEND_PORT: String(BACKEND_PORT),
     PYTHONDONTWRITEBYTECODE: '1',
   };
-  pids.push(startProcess(VENV_PYTHON, ['-m', 'uvicorn', 'main:app', '--host', '127.0.0.1', '--port', String(BACKEND_PORT)],
+  track(startProcess(VENV_PYTHON, ['-m', 'uvicorn', 'main:app', '--host', '127.0.0.1', '--port', String(BACKEND_PORT)],
     { cwd: backendDir, env, log: path.join(logDir, 'backend.log') }));
   save();
   await waitHttp(`${backendUrl}/api/health`, 60000, 'test backend');
