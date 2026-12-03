@@ -4,6 +4,9 @@ Reverse-chronological, append-only. Format: see `documentation-conventions.md`.
 
 ## 2026-12-03
 
+- **Downloaded files carry the video title (NS-23)**: a file from the download link, the Downloads storage card or the result-page MP4/MP3 button is saved as `<title> [<id>].<ext>` (Cyrillic via `filename*`); on disk it stays `<id>.<ext>`, so every delete and serve guard is unchanged. Unsafe characters, Windows reserved names and long titles are handled; an empty title gives the id. Reviewed: clean (header injection and name cases probed); QA found the browser ignored `filename*`, fixed. Commits: `84e01ad`, `c1a768c`, `8cef1fe`.
+- **Tests run on the app's own Python**: backend and MCP suites use `app/backend/.venv` (FastAPI 0.162); four tests that failed only there are fixed; `fastapi==0.162.0` and `starlette==1.10.0` pinned in `requirements.txt` (nothing installed). e2e tests follow the new file names. Reviewed: clean; backend 875, MCP 46, e2e 50. Commits: `52dffb5`, `cd9eacb`, `0609f8b`.
+
 - **Automated tests, part 1 (QA, `e2e/`)**: `cd e2e && npm test` starts a throwaway copy of the backend on port 9110 with its own data folder and DB under `e2e/.run/<runid>/`, a fake Ollama (9199) and a fake yt-dlp; guards stop the run on a busy or live port and check that the backend uses the fakes and the test DB; teardown deletes only its own run folder. The live app and DB are never touched. Only `@playwright/test` 1.65.2 (exact, dev dependency) is installed. First 12 API tests. Reviewed: clean. Commit: `8d6e137`.
 
 ## 2026-12-02
