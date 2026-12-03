@@ -6,8 +6,8 @@
 // Behaviour by the video id (always 11 chars [A-Za-z0-9_-]) found after "--":
 //   contains "nosubs" -> metadata without any subtitles
 //   contains "fail"   -> "ERROR: ... no longer available", exit 1
-//   contains "slowex" -> subtitle extraction sleeps 25 s first (to test Stop)
-//   contains "slowdl" -> the download sleeps 40 s, writing <id>.mp4.part first (to test Stop)
+//   contains "slowex" -> subtitle extraction sleeps 12 s first (to test Stop)
+//   contains "slowdl" -> the download sleeps 12 s, writing <id>.mp4.part first (to test Stop)
 //   contains "slowllm"-> subtitles carry the word E2E_SLOW (the fake Ollama then answers slowly)
 //   contains "xss"    -> subtitles carry E2E_XSS (the fake Ollama then answers with HTML in the mind map)
 //   anything else     -> English subtitles, a short video
@@ -91,7 +91,7 @@ public static class FakeYtDlp
         {
             if (a.Contains("--write-subs"))
             {
-                if (id.Contains("slowex")) Thread.Sleep(25000);
+                if (id.Contains("slowex")) Thread.Sleep(12000);
                 if (subs && outTpl != null)
                 {
                     string lang = "en";
@@ -116,7 +116,7 @@ public static class FakeYtDlp
         {
             string part = target + ".part";
             File.WriteAllBytes(part, data);
-            Thread.Sleep(40000);
+            Thread.Sleep(12000);
             File.Delete(part);
         }
         File.WriteAllBytes(target, data);
