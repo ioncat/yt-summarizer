@@ -1,0 +1,15 @@
+{
+  "name": "yt-summarizer-e2e",
+  "private": true,
+  "description": "End-to-end tests (Playwright + API) against a throwaway copy of YT Summarizer. See PLAN.md.",
+  "scripts": {
+    "test": "playwright test --grep-invert @net",
+    "test:api": "playwright test --project=api --grep-invert @net",
+    "test:ui": "playwright test --project=ui --grep-invert @net",
+    "test:stop": "playwright test --grep @stop --grep-invert @net",
+    "test:net": "playwright test --grep @net"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2"
+  }
+}
