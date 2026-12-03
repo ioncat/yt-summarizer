@@ -1,5 +1,8 @@
 # Web framework
-fastapi>=0.115.0
+# pinned to the versions in app/backend/.venv: newer FastAPI changed how included routers are listed and the
+# OpenAPI output (tests/route_snapshot.json is recorded with these); Starlette shapes FileResponse headers
+fastapi==0.162.0
+starlette==1.10.0
 uvicorn[standard]>=0.30.6
 python-multipart==0.0.26
 
