@@ -1,6 +1,7 @@
 // Fixed places and ports of the e2e run. Nothing here may point at the owner's live app (3001 / 9010 / app/data).
 import path from 'node:path';
 import fs from 'node:fs';
+import { execFileSync } from 'node:child_process';
 
 export const E2E_DIR = path.resolve(__dirname, '..');
 export const REPO = path.resolve(E2E_DIR, '..');
@@ -27,12 +28,22 @@ export type RunState = {
   dbPath: string;
   backendUrl: string;
   ollamaUrl: string;
-  pids: number[];
+  /** Started processes, each with its Windows creation time: teardown kills a PID only if that time still matches. */
+  procs: { pid: number; created: string }[];
   liveSnapshot: Record<string, [string, number][]> | null;
 };
 
 export function readState(): RunState {
   return JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')) as RunState;
+}
+
+/** The Windows creation time of a process (FILETIME, UTC) or '' when there is no such process. */
+export function processCreated(pid: number): string {
+  try {
+    return execFileSync('powershell', ['-NoProfile', '-NonInteractive', '-Command',
+      `$p = Get-CimInstance Win32_Process -Filter "ProcessId=${Number(pid)}"; if ($p) { $p.CreationDate.ToFileTimeUtc() }`],
+    { stdio: ['ignore', 'pipe', 'ignore'], encoding: 'utf8' }).trim();
+  } catch { return ''; }
 }
 
 /** True when `child` is strictly inside `parent` (after resolving), never equal to it. */

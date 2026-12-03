@@ -1,14 +1,20 @@
 // Stops what the setup started (process trees) and deletes only this run's folder under e2e/.run/.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
-import { RUN_ROOT, STATE_FILE, isInside, readState } from './helpers/env';
+import { RUN_ROOT, STATE_FILE, isInside, processCreated, readState } from './helpers/env';
 import { diffSnapshots, snapshotLive } from './helpers/guards';
 
 export default async function globalTeardown(): Promise<void> {
   if (!fs.existsSync(STATE_FILE)) return;
   const state = readState();
-  for (const pid of [...state.pids].reverse()) {
-    try { execFileSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'pipe' }); } catch { /* already gone */ }
+  for (const { pid, created } of [...(state.procs ?? [])].reverse()) {
+    const now = processCreated(pid);
+    if (!now) continue;                                          // already gone
+    if (!created || now !== created) {                           // the PID now belongs to another process: never kill it
+      console.warn(`e2e teardown: PID ${pid} is not the process this run started (created ${now}, expected ${created}); left alone`);
+      continue;
+    }
+    try { execFileSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'pipe' }); } catch { /* ended meanwhile */ }
   }
   await new Promise((r) => setTimeout(r, 800));                 // let Windows release the DB and log files
 
