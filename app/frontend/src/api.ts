@@ -1,3 +1,5 @@
+import { fileNameFrom } from './utils/downloadName'
+
 const BASE = '/api'
 
 // Adding to the queue: longer than the server's own ceiling for a locked database (about 30 s for one step, see
@@ -358,9 +360,7 @@ export async function downloadDirect(
     throw new Error(errorText(body, 'Download failed'))
   }
   const blob = await res.blob()
-  const disposition = res.headers.get('content-disposition') || ''
-  const nameMatch = disposition.match(/filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/)
-  const filename = nameMatch ? nameMatch[1].replace(/['"]/g, '') : `video.${format}`
+  const filename = fileNameFrom(res.headers.get('content-disposition'), `video.${format}`)   // filename* (UTF-8) first
   const objUrl = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = objUrl
@@ -381,9 +381,7 @@ export async function downloadVideo(
     throw new Error(errorText(body, 'Download failed'))
   }
   const blob = await res.blob()
-  const disposition = res.headers.get('content-disposition') || ''
-  const nameMatch = disposition.match(/filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/)
-  const filename = nameMatch ? nameMatch[1].replace(/['"]/g, '') : `video.${format}`
+  const filename = fileNameFrom(res.headers.get('content-disposition'), `video.${format}`)   // filename* (UTF-8) first
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
