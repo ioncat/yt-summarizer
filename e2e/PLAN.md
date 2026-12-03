@@ -1,6 +1,8 @@
 # e2e autotests: plan (step 1, plan only, no code yet)
 
-Owner: QA role. Status: APPROVED by the owner 2026-12-02; part 1 built 2026-12-03. Only `e2e/` is touched; `app/` is not edited.
+Owner: QA role. Status: APPROVED by the owner 2026-12-02; built 2026-12-03 in three parts (37 API + 13 UI tests, about 2.5-3 min, no GPU, offline). Only `e2e/` is touched; `app/` is not edited.
+
+**As built, differences from the plan below:** the fake yt-dlp is a C# exe (section 3); the frontend runs through a small Vite config in the run folder that imports the app's own `vite.config.ts` and changes only port, proxy target and `cacheDir`; speech-to-text gets `stt_cache_path` = an empty folder of the run and runs offline; the runtime stayed under 3 minutes, so no short-poll env var was needed.
 
 ## 1. Goal
 

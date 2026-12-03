@@ -1,8 +1,9 @@
 // Stops what the setup started (process trees) and deletes only this run's folder under e2e/.run/.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
-import { RUN_ROOT, STATE_FILE, isInside, processCreated, readState } from './helpers/env';
-import { diffSnapshots, snapshotLive } from './helpers/guards';
+import { REPO, RUN_ROOT, STATE_FILE, isInside, processCreated, readState } from './helpers/env';
+import path from 'node:path';
+import { diffSnapshots, snapshotFrontend, snapshotLive } from './helpers/guards';
 
 export default async function globalTeardown(): Promise<void> {
   if (!fs.existsSync(STATE_FILE)) return;
@@ -22,6 +23,13 @@ export default async function globalTeardown(): Promise<void> {
   if (state.liveSnapshot) {
     const diff = diffSnapshots(state.liveSnapshot, snapshotLive());
     if (diff) liveError = `e2e guard: the live app/data changed during the run: ${diff}`;
+  }
+
+  if (state.frontendSnapshot) {
+    const before = new Map(state.frontendSnapshot);
+    const after = new Map(snapshotFrontend(path.join(REPO, 'app', 'frontend')));
+    const added = [...after.keys()].filter((k) => !before.has(k));
+    if (added.length) liveError += ` e2e guard: the UI run left something in app/frontend: ${added.slice(0, 10)}`;
   }
 
   if (process.env.E2E_KEEP === '1') {
