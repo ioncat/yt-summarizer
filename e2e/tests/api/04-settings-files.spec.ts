@@ -10,6 +10,7 @@ import { readState } from '../../helpers/env';
 test.describe('settings', () => {
   test('@S6 settings read: app values and the stage prompts', async ({ request }) => {
     const s = await (await request.get('/api/settings')).json();
+    expect(path.resolve(s.app.stt_cache_path)).toBe(path.resolve(path.join(readState().runDir, 'hf-cache')));
     expect(s.app).toMatchObject({ download_default_format: 'mp4', download_default_quality: 'best' });
     expect(s.cleanup?.model ?? s.cleanup).toBeTruthy();
     expect((await request.get('/api/settings/storage')).status()).toBe(200);
@@ -95,11 +96,13 @@ test.describe('local file upload', () => {
     expect(added).toHaveLength(1);
     expect(added[0]).toMatch(/^[0-9a-f]{12}\.wav$/);
 
-    // the item runs and ends (speech-to-text is offline with an empty model cache in this run, so it cannot hang on a download)
+    // the item runs and fails: speech-to-text is offline with an empty model cache of this run (never the owner's cache)
     const q = (await queueItems(request)).find((x) => x.video_id === video_id)!;
     expect(q).toBeTruthy();
     const end = await waitItem(request, q.id, 90_000);
-    expect(['done', 'failed', 'partial']).toContain(end.status);
+    expect(end.status).toBe('failed');
+    expect(end.error_message).toMatch(/cached snapshot/i);
+    expect(fs.readdirSync(path.join(s.runDir, 'hf-cache'))).toEqual([]);      // nothing was downloaded into the run's cache
     const st = await (await request.get(`/api/status/${task_id}`)).json();
     expect(st.task_id).toBe(task_id);
 

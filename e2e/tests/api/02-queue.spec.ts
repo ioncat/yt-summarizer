@@ -115,8 +115,11 @@ test('an LLM failure ends the stage failed with the reason, and the item partial
   try {
     const { body } = await addBulk(request, [], ['summary'], { video_ids: [id] });
     const done = await waitItem(request, body.ids[0]);
-    expect(['failed', 'partial']).toContain(done.status);
-    expect(done.error_message ?? '').not.toBe('');
+    expect(done.status).toBe('partial');                                   // the video stays; only the summary failed
+    expect(done.error_message).toMatch(/missing-model.*not found|not found.*missing-model/i);
+    const r = await result(request, id);
+    expect(r.stages.summary).toMatchObject({ status: 'failed' });
+    expect(r.summary_text).toBeFalsy();
   } finally {
     await request.put('/api/settings/summarization', { data: { model: 'e2e-fake:latest', system_prompt: null, user_prompt_template: null } });
   }
