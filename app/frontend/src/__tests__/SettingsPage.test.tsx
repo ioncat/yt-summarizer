@@ -238,6 +238,22 @@ describe('SettingsPage', () => {
     expect(screen.getByText('bbbbbbbbbbb.mp3')).toBeTruthy()
   })
 
+  it('File Storage tab: a file shows the name it is sent under, and a delete still takes its name on disk (NS-23)', async () => {
+    const named = { ...DOWNLOADS.files[0], display_name: 'Лекция: часть 1 [aaaaaaaaaaa].mp4' }
+    m.getDownloadsStorage.mockResolvedValue({ ...DOWNLOADS, files: [named, DOWNLOADS.files[1]] } as never)
+    m.deleteDownloadedFile.mockResolvedValue({ file_count: 1, total_mb: 1.5, files: [DOWNLOADS.files[1]] } as never)
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    await renderPage()
+    await openTab('File Storage')
+    const link = await screen.findByRole('link', { name: 'Лекция: часть 1 [aaaaaaaaaaa].mp4' })
+    expect(link.getAttribute('href')).toBe('/api/downloads/aaaaaaaaaaa')
+    expect(link.getAttribute('download')).toBe('Лекция: часть 1 [aaaaaaaaaaa].mp4')
+    expect(link.getAttribute('title')).toBe('Kept on disk as aaaaaaaaaaa.mp4')
+    fireEvent.click(screen.getByRole('button', { name: 'Delete aaaaaaaaaaa.mp4' }))
+    expect(confirm).toHaveBeenCalledWith('Delete Лекция: часть 1 [aaaaaaaaaaa].mp4? This cannot be undone.')
+    await waitFor(() => expect(m.deleteDownloadedFile).toHaveBeenCalledWith('aaaaaaaaaaa.mp4'))
+  })
+
   it('File Storage tab: a refused delete shows the reason, and "Delete all downloads" names what was skipped', async () => {
     m.deleteDownloadedFile.mockRejectedValue(new Error('This video is being downloaded right now: wait for it to finish'))
     m.clearDownloads.mockResolvedValue({ deleted: 1, skipped: ['aaaaaaaaaaa.mp4'], file_count: 1, total_mb: 2, files: [DOWNLOADS.files[0]] } as never)

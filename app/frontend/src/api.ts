@@ -117,6 +117,7 @@ export interface ResultResponse {
   transcription_device?: string | null
   transcription_finished_at?: string | null
   download_only?: boolean   // no subtitles: only the saved file; the page shows no text, tabs or steps
+  download_name?: string | null   // the name the saved file is sent under: "<title> [<id>].<ext>" (the file on disk is <id>.<ext>)
   stages?: Partial<Record<StageName, StageRun>>   // NS-25: the newest run of each stage that has runs
 }
 
@@ -751,6 +752,8 @@ export interface DownloadedFile {
   size: number
   /** the route that serves this file, or null when it would not be served (no finished download run names it) */
   link: string | null
+  /** the name the user gets the file under: "<title> [<id>].<ext>"; `name` is the name on disk, the one a delete takes */
+  display_name?: string
 }
 
 export interface DownloadsInfo {
