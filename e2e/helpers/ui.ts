@@ -11,13 +11,15 @@ export const test = base.extend<{ api: APIRequestContext; watch: Watch }>({
     await use(ctx);
     await ctx.dispose();
   },
-  watch: [async ({ page }, use) => {
+  watch: [async ({ page }, use, testInfo) => {
     const w: Watch = { errors: [], expectedConsole: [] };
     page.on('console', (m) => { if (m.type() === 'error') w.errors.push(`console: ${m.text()}`); });
     page.on('pageerror', (e) => w.errors.push(`pageerror: ${e.message}`));
     page.on('response', (r) => { if (r.status() >= 500) w.errors.push(`HTTP ${r.status()} ${r.request().method()} ${r.url()}`); });
     await use(w);
     const unexpected = w.errors.filter((e) => !w.expectedConsole.some((re) => re.test(e)));
+    // an allowed error is still recorded in the report, so it is seen and counted, never silently dropped
+    for (const e of w.errors.filter((x) => !unexpected.includes(x))) testInfo.annotations.push({ type: 'allowed-error', description: e });
     expect(unexpected, 'console errors or 5xx answers on the page').toEqual([]);
   }, { auto: true }],
 });
