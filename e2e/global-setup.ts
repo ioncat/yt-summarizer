@@ -77,7 +77,11 @@ export default async function globalSetup(): Promise<void> {
   const procs: RunState['procs'] = [];
   const track = (pid: number) => {
     const created = processCreated(pid);
-    if (!created) throw new Error(`e2e setup: process ${pid} ended right after it was started (see ${logDir})`);
+    if (!created) {
+      // no creation time (the process ended, or the lookup failed): stop it now, just after its start, so it is never left running
+      try { execFileSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'pipe' }); } catch { /* already gone */ }
+      throw new Error(`e2e setup: could not read the start time of process ${pid}; it was stopped (see ${logDir})`);
+    }
     procs.push({ pid, created });
   };
   const ollamaUrl = `http://127.0.0.1:${OLLAMA_PORT}`;
@@ -128,6 +132,18 @@ export default async function globalSetup(): Promise<void> {
     });
     if (!r.ok) throw new Error(`e2e setup: could not set the ${stage} model: HTTP ${r.status} ${await r.text()}`);
   }
+
+  // 7b. speech-to-text model cache: an explicit empty folder of the run. With stt_cache_path empty the app would use
+  // ~/.cache/huggingface/hub (the owner's cache): HF_HOME does not change that. Set it, then check the backend reports it.
+  const sttCache = path.join(runDir, 'hf-cache');
+  fs.mkdirSync(sttCache, { recursive: true });
+  const put = await fetch(`${backendUrl}/api/settings/app`, {
+    method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ stt_cache_path: sttCache }),
+  });
+  if (!put.ok) throw new Error(`e2e setup: could not set stt_cache_path: HTTP ${put.status}`);
+  const reported = (await (await fetch(`${backendUrl}/api/settings`)).json()).app?.stt_cache_path;
+  if (!reported || path.resolve(reported) !== path.resolve(sttCache)) throw new Error(`e2e guard: test backend stt_cache_path is ${reported}`);
+  assertUnderRun('speech-to-text cache', reported);
 
   // 8. the frontend (UI tests only, part 3): Vite from app/frontend, cache under the run folder
   if (withUi) throw new Error('e2e setup: the UI group is not built yet (part 3)');
