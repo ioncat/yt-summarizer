@@ -80,8 +80,9 @@ Start messages: `docs/team/START_PROMPTS.md`. Work mode and who pushes: `docs/te
 
 | Command | Purpose |
 |---|---|
-| `cd app/backend && python -m pytest -q` | Backend tests |
-| `cd app && python -m pytest -q tests` | MCP server tests |
+| `cd app/backend && .venv/Scripts/python.exe -m pytest -q` | Backend tests (always the app's venv: FastAPI is pinned there; the system Python gives a different OpenAPI schema) |
+| `cd app && backend/.venv/Scripts/python.exe -m pytest -q tests` | MCP server tests |
+| `cd e2e && npm test` | End-to-end tests (Playwright + API) on a throwaway copy of the app; never touches the live DB or `app/data` |
 | `cd app/frontend && npm test` | Frontend tests (vitest) |
 | `make dev` (or `start.vbs` on Windows) | Start backend + frontend. Until New Start step 2 there are several launchers and ports; step 2 leaves one |
 | `python tools/backup_db.py <label>` | DB backup (WAL mode: never copy the `.sqlite` file by hand); files go to `app/data/backups/` |
