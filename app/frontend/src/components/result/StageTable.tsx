@@ -46,8 +46,10 @@ function describeChoice(format: unknown, quality: unknown): string {
 
 export interface DownloadChoice { format: string; quality: string }
 
-function Row({ stage, run, videoId, chosen }: { stage: string; run: StageRun; videoId: string; chosen?: DownloadChoice }) {
-  const file = stage === 'download' && run.status === 'done' && typeof run.meta.file === 'string' ? run.meta.file : null
+function Row({ stage, run, videoId, chosen, downloadName }:
+  { stage: string; run: StageRun; videoId: string; chosen?: DownloadChoice; downloadName?: string | null }) {
+  const stored = stage === 'download' && run.status === 'done' && typeof run.meta.file === 'string' ? run.meta.file : null
+  const file = stored && (downloadName || stored)                 // NS-23: the name it is sent under, "<title> [<id>].<ext>"
   const fileSize = typeof run.meta.size === 'number' ? run.meta.size : null
   const kind = file && typeof run.meta.format === 'string' && typeof run.meta.quality === 'string'
     ? `${run.meta.format} ${run.meta.quality}` : null              // "mp4 720p": what it was made as (older runs have none)
@@ -116,7 +118,8 @@ export function StageTable({ result, chosenDownload }: { result: ResultResponse;
               <th className="pb-1 font-medium">Details</th>
             </tr>
           </thead>
-          <tbody>{present.map(([s, run]) => <Row key={s} stage={s} run={run} videoId={result.video_id} chosen={chosenDownload} />)}</tbody>
+          <tbody>{present.map(([s, run]) => <Row key={s} stage={s} run={run} videoId={result.video_id} chosen={chosenDownload}
+                                                                    downloadName={result.download_name} />)}</tbody>
         </table>
       </div>
     </details>

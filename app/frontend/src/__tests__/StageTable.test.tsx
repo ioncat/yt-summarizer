@@ -139,6 +139,15 @@ describe('StageTable link text shows the format and quality (QA)', () => {
     expect(link({ file: 'abc12345678.mp4', size: 3 * 1024 * 1024, format: 'mp4', quality: '720p' })).toBe('Get the saved file (abc12345678.mp4, mp4 720p, 3.0 MB)')
   })
 
+  it('names the file as it is sent when the result carries that name (NS-23)', () => {
+    render(<StageTable result={{ video_id: 'abc12345678', download_name: 'Лекция [abc12345678].mp4',
+      stages: { download: { ...base, meta: { file: 'abc12345678.mp4', size: 2048, format: 'mp4', quality: 'best' } } } } as never} />)
+    const a = screen.getByRole('link')
+    expect(a.textContent).toBe('Get the saved file (Лекция [abc12345678].mp4, mp4 best, 2 KB)')
+    expect(a.getAttribute('download')).toBe('Лекция [abc12345678].mp4')
+    expect(a.getAttribute('href')).toBe('/api/downloads/abc12345678')
+  })
+
   it('an older run without them keeps the short text', () => {
     expect(link({ file: 'abc12345678.mp3', size: 2048 })).toBe('Get the saved file (abc12345678.mp3, 2 KB)')
   })

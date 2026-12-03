@@ -792,6 +792,15 @@ describe('ResultPage', () => {
     expect(screen.queryByText('Formatted subtitle text')).toBeNull()
   })
 
+  it('download-only entry: the file is named as it is sent, "<title> [<id>].<ext>" (NS-23)', async () => {
+    setResult({ download_only: true, formatted_text: null, char_count: null, stages: { download: doneDownload },
+      download_name: 'Без субтитров [abc123].mp4' })
+    await renderPage()
+    expect(screen.getByText('Без субтитров [abc123].mp4', { exact: false })).toBeTruthy()
+    expect(screen.queryByText('abc123.mp4', { exact: false })).toBeNull()
+    expect(screen.getByRole('link', { name: 'Get the saved file' }).getAttribute('download')).toBe('Без субтитров [abc123].mp4')
+  })
+
   it('download-only entry whose file is gone says so', async () => {
     setResult({ download_only: true, formatted_text: null, char_count: null, stages: {} })
     await renderPage()

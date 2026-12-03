@@ -11,7 +11,8 @@ function sizeLabel(bytes: number): string {
 export function DownloadOnlyResult({ result }: { result: ResultResponse }) {
   const run = result.stages?.download
   const meta = run?.status === 'done' ? run.meta : (run?.last_done?.meta ?? null)
-  const file = meta && typeof meta.file === 'string' ? meta.file : null
+  const stored = meta && typeof meta.file === 'string' ? meta.file : null
+  const file = stored && (result.download_name || stored)          // NS-23: the name it is sent under, "<title> [<id>].<ext>"
   const size = meta && typeof meta.size === 'number' ? meta.size : null
   const format = meta && typeof meta.format === 'string' ? meta.format : null
   const quality = meta && typeof meta.quality === 'string' ? meta.quality : null

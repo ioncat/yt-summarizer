@@ -19,12 +19,12 @@ export function DownloadsStoragePanel() {
 
   function say(msg: string) { setNote(msg); setTimeout(() => setNote(''), 3500) }
 
-  async function handleDelete(name: string) {
-    if (!window.confirm(`Delete ${name}? This cannot be undone.`)) return
+  async function handleDelete(name: string, shown: string) {      // name: on disk (what the API takes); shown: what the user sees
+    if (!window.confirm(`Delete ${shown}? This cannot be undone.`)) return
     setBusy(true); setError('')
     try {
       setInfo(await deleteDownloadedFile(name))
-      say(`Deleted ${name}`)
+      say(`Deleted ${shown}`)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to delete the file')
     } finally {
@@ -75,12 +75,13 @@ export function DownloadsStoragePanel() {
             <li key={f.name} className="flex items-center justify-between gap-3 px-3 py-2">
               <div className="min-w-0">
                 {f.link
-                  ? <a href={f.link} className="text-body-sm text-primary hover:underline break-all" download>{f.name}</a>
-                  : <span className="text-body-sm text-on-surface break-all">{f.name}</span>}
+                  ? <a href={f.link} className="text-body-sm text-primary hover:underline break-all" download={f.display_name ?? f.name}
+                       title={`Kept on disk as ${f.name}`}>{f.display_name ?? f.name}</a>
+                  : <span className="text-body-sm text-on-surface break-all" title={`Kept on disk as ${f.name}`}>{f.display_name ?? f.name}</span>}
                 <span className="text-[11px] text-on-surface-variant ml-2">{sizeLabel(f.size)}</span>
               </div>
               <button
-                onClick={() => handleDelete(f.name)}
+                onClick={() => handleDelete(f.name, f.display_name ?? f.name)}
                 disabled={busy}
                 aria-label={`Delete ${f.name}`}
                 className="text-[11px] text-error hover:underline disabled:opacity-40"
