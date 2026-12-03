@@ -86,14 +86,15 @@ test.describe('History', () => {
 });
 
 test.describe('Result page', () => {
-  // Known app finding (reported, NS-17): drawing the mind map can log "SVGLength ... Could not resolve relative length" when
-  // the map is laid out before its box has a size. It is allowed in the two tests that open a mind map, and nowhere else.
-  const MINDMAP_SVGLENGTH = /SVGLength.*Could not resolve relative length/;
+  // Known app finding (reported, NS-17): laying out the mind map before its box has a size throws Chromium's exact
+  // "Failed to read the 'value' property from 'SVGLength': Could not resolve relative length." It is allowed ONLY in the one
+  // test that must render a mind map (the HTML-as-text check) and is listed in the report as an allowed-error annotation.
+  const MINDMAP_SVGLENGTH = /^pageerror: Failed to read the 'value' property from 'SVGLength': Could not resolve relative length\.$/;
 
-  test('@S5 a full result: the tabs show the texts, the stage table names the stages', async ({ page, api, watch }) => {
-    watch.expectedConsole.push(MINDMAP_SVGLENGTH);
+  test('@S5 a result with text: the tabs show the texts', async ({ page, api }) => {
+    // no mind map stage: the result page opens on the Mind Map tab when a map exists, and the map is covered by the test below
     const id = vid('ok');
-    expect((await runOne(api, id, ['extract', 'cleanup', 'summary', 'mindmap'], 90_000)).status).toBe('done');
+    expect((await runOne(api, id, ['extract', 'cleanup', 'summary'], 90_000)).status).toBe('done');
     await page.goto(`/result/${id}`);
     await expect(page.getByRole('heading', { name: `E2E video ${id}` })).toBeVisible();
     for (const tab of ['Mind Map', 'Subtitles', 'Cleaned', 'Summary']) await expect(page.getByRole('button', { name: tab, exact: true })).toBeVisible();
