@@ -48,7 +48,11 @@ test.describe('settings', () => {
       expect(listDownloads()).toContain(`${id}.mp3`);
       const head = await request.head(`/api/downloads/${id}`);
       expect(head.status()).toBe(200);
-      expect(head.headers()['content-disposition']).toContain(`${id}.mp3`);
+      // NS-23: sent as "<title> [<id>].<ext>", plain and UTF-8 (the file on disk keeps the id name, checked above)
+      const friendly = `E2E video ${id} [${id}].mp3`;
+      const cd = head.headers()['content-disposition'];
+      expect(cd).toContain(`filename="${friendly}"`);
+      expect(cd).toContain(`filename*=UTF-8''${encodeURIComponent(friendly)}`);
     } finally {
       await request.put('/api/settings/app', { data: { download_default_format: 'mp4', download_default_quality: 'best' } });
     }

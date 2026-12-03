@@ -86,7 +86,12 @@ test.describe('History', () => {
 });
 
 test.describe('Result page', () => {
-  test('@S5 a full result: the tabs show the texts, the stage table names the stages', async ({ page, api }) => {
+  // Known app finding (reported, NS-17): drawing the mind map can log "SVGLength ... Could not resolve relative length" when
+  // the map is laid out before its box has a size. It is allowed in the two tests that open a mind map, and nowhere else.
+  const MINDMAP_SVGLENGTH = /SVGLength.*Could not resolve relative length/;
+
+  test('@S5 a full result: the tabs show the texts, the stage table names the stages', async ({ page, api, watch }) => {
+    watch.expectedConsole.push(MINDMAP_SVGLENGTH);
     const id = vid('ok');
     expect((await runOne(api, id, ['extract', 'cleanup', 'summary', 'mindmap'], 90_000)).status).toBe('done');
     await page.goto(`/result/${id}`);
@@ -108,7 +113,8 @@ test.describe('Result page', () => {
     await expect(page.getByRole('button', { name: 'Summary', exact: true })).toHaveCount(0);
   });
 
-  test('model output with HTML is shown as text, never run as HTML', async ({ page, api }) => {
+  test('model output with HTML is shown as text, never run as HTML', async ({ page, api, watch }) => {
+    watch.expectedConsole.push(MINDMAP_SVGLENGTH);
     const id = vid('xss');
     expect((await runOne(api, id, ['extract', 'cleanup', 'summary', 'mindmap'], 90_000)).status).toBe('done');
     const r = await (await api.get(`/api/result/${id}`)).json();
@@ -139,7 +145,10 @@ test.describe('Settings', () => {
 
       await page.getByRole('button', { name: 'File Storage', exact: true }).click();
       await expect(page.getByText(/Downloads storage/i)).toBeVisible();
-      await expect(page.getByRole('link', { name: `${id}.mp4` })).toHaveAttribute('href', `/api/downloads/${id}`);
+      // NS-23: the card shows the name the file is sent under; the title says the name kept on disk
+      const link = page.locator(`a[href="/api/downloads/${id}"]`);
+      await expect(link).toHaveText(`E2E video ${id} [${id}].mp4`);
+      await expect(link).toHaveAttribute('title', `Kept on disk as ${id}.mp4`);
     } finally {
       await api.put('/api/settings/app', { data: { download_default_quality: 'best' } });
     }
