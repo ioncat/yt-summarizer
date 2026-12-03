@@ -11,13 +11,8 @@ SNAPSHOT = Path(__file__).with_name("route_snapshot.json")
 
 def _current() -> dict:
     from main import app
-    routes = []
-    for r in app.routes:
-        methods = getattr(r, "methods", None)
-        if methods is None:
-            continue
-        routes.append({"methods": sorted(methods), "path": r.path, "name": getattr(r, "name", "")})
-    return {"routes": routes, "openapi": json.loads(json.dumps(app.openapi()))}
+    from tests.app_routes import flat_routes
+    return {"routes": flat_routes(app.routes), "openapi": json.loads(json.dumps(app.openapi()))}
 
 
 def _overlap(a: str, b: str) -> bool:

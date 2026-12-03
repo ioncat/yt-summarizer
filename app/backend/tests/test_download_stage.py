@@ -200,7 +200,9 @@ async def test_a_link_that_is_not_an_https_youtube_link_is_refused_before_yt_dlp
 
 
 async def test_the_old_browser_download_endpoint_is_untouched_by_the_stage(client, seeded_video):
-    assert re.search(r"/result/\{video_id\}/download", str([r.path for r in __import__("main").app.routes]))
+    from tests.app_routes import flat_routes
+    paths = [r["path"] for r in flat_routes(__import__("main").app.routes)]
+    assert any(re.fullmatch(r"/api/result/\{video_id\}/download", p) for p in paths)
 
 
 # --- getting the saved file back --------------------------------------------------------------------------------------------
