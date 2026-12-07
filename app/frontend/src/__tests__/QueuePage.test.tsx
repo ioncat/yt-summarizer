@@ -432,13 +432,13 @@ describe('QueuePage stuck partial items (NS-25 review)', () => {
     expect(await screen.findByRole('button', { name: /Clean failed \(1\)/ })).toBeTruthy()
     expect(screen.getByRole('button', { name: /Retry failed \(1\)/ })).toBeTruthy()      // only the retryable one
     expect(screen.getAllByTitle('Retry the failed stages')).toHaveLength(1)
-    expect(screen.getAllByTitle('Nothing left to retry: remove from the queue')).toHaveLength(1)
+    expect(screen.getAllByRole('button', { name: 'Remove from the queue' })).toHaveLength(2)      // the stuck one and the retryable one
   })
 
   it('Remove on a stuck partial item deletes it', async () => {
     vi.mocked(api.deleteQueueItem).mockResolvedValue(undefined as never)
     renderQueue()
-    fireEvent.click(await screen.findByTitle('Nothing left to retry: remove from the queue'))
+    fireEvent.click(within((await screen.findByText('stuck000001')).closest('tr')!).getByRole('button', { name: 'Remove from the queue' }))
     await waitFor(() => expect(api.deleteQueueItem).toHaveBeenCalledWith(7))
     await waitFor(() => expect(screen.queryByText('https://youtu.be/stuck000001')).toBeNull())
   })
@@ -450,6 +450,88 @@ describe('QueuePage stuck partial items (NS-25 review)', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Clean failed/ }))
     await waitFor(() => expect(screen.getAllByText('partial')).toHaveLength(1))
     expect(screen.getAllByTitle('Retry the failed stages')).toHaveLength(1)
+  })
+})
+
+describe('QueuePage Remove on finished rows', () => {
+  const rows = {
+    failed: item(41, 'https://youtu.be/rmFailed0001', { status: 'failed', error_message: 'boom' }),
+    partialLive: item(42, 'https://youtu.be/rmPartial001', { status: 'partial', pipeline_stages: ['summary'], error_message: 'x', retryable: true }),
+    partialStuck: item(43, 'https://youtu.be/rmStuck00001', { status: 'partial', pipeline_stages: ['summary'], error_message: 'y', retryable: false }),
+    skipped: item(44, 'https://youtu.be/rmSkipped001', { status: 'skipped', error_message: 'Cleanup cancelled' }),
+    done: item(45, 'https://youtu.be/rmDone000001', { status: 'done', video_id: 'rmDone000001' }),
+    pending: item(46, 'https://youtu.be/rmPending001'),
+    running: item(47, 'https://youtu.be/rmRunning001', { status: 'processing', progress: 'cleanup: paragraph 2/9' }),
+  }
+  const rowOf = async (id: string) => (await screen.findAllByText(id)).map(e => e.closest('tr')).find(Boolean)!   // (a running item is also shown in a banner)
+  const remove = 'Remove from the queue'
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(api.getQueue).mockResolvedValue({ items: Object.values(rows), count: 7 })
+  })
+
+  it('every finished row (failed, partial, skipped, done) has a Remove button with a label and a tooltip that says what stays', async () => {
+    renderQueue()
+    for (const id of ['rmFailed0001', 'rmPartial001', 'rmStuck00001', 'rmSkipped001', 'rmDone000001']) {
+      const button = within(await rowOf(id)).getByRole('button', { name: remove })
+      expect(button.getAttribute('title')).toMatch(/video, its text and its files stay/)
+      expect(button.tagName).toBe('BUTTON')                        // a real button: reachable with the keyboard
+    }
+  })
+
+  it('Remove sits next to Retry where Retry exists', async () => {
+    renderQueue()
+    for (const id of ['rmFailed0001', 'rmPartial001']) {
+      const row = within(await rowOf(id))
+      expect(row.getByRole('button', { name: /^Retry/ })).toBeTruthy()
+      expect(row.getByRole('button', { name: remove })).toBeTruthy()
+    }
+    expect(within(await rowOf('rmSkipped001')).queryByRole('button', { name: /^Retry/ })).toBeNull()
+    expect(within(await rowOf('rmDone000001')).queryByRole('button', { name: /^Retry/ })).toBeNull()
+  })
+
+  it('a waiting row has Cancel and a running row has Stop, but no Remove', async () => {
+    renderQueue()
+    expect(within(await rowOf('rmPending001')).queryByRole('button', { name: remove })).toBeNull()
+    expect(within(await rowOf('rmRunning001')).queryByRole('button', { name: remove })).toBeNull()
+    expect(screen.getAllByRole('button', { name: remove })).toHaveLength(5)
+  })
+
+  it.each([['rmFailed0001', 41], ['rmPartial001', 42], ['rmSkipped001', 44], ['rmDone000001', 45]])(
+    'clicking Remove on %s deletes only that queue item', async (id, itemId) => {
+      vi.mocked(api.deleteQueueItem).mockResolvedValue(undefined as never)
+      renderQueue()
+      fireEvent.click(within(await rowOf(id)).getByRole('button', { name: remove }))
+      await waitFor(() => expect(api.deleteQueueItem).toHaveBeenCalledWith(itemId))
+      expect(api.deleteQueueItem).toHaveBeenCalledTimes(1)
+      await waitFor(() => expect(screen.queryByText(id)).toBeNull())
+      expect(screen.getAllByRole('button', { name: remove })).toHaveLength(4)                    // the others stay
+    })
+
+  it('no confirm dialog is needed for a record', async () => {
+    vi.mocked(api.deleteQueueItem).mockResolvedValue(undefined as never)
+    const confirmSpy = vi.spyOn(window, 'confirm')
+    renderQueue()
+    fireEvent.click(within(await rowOf('rmDone000001')).getByRole('button', { name: remove }))
+    await waitFor(() => expect(api.deleteQueueItem).toHaveBeenCalledWith(45))
+    expect(confirmSpy).not.toHaveBeenCalled()
+  })
+
+  it('a refused Remove (the row started running meanwhile) shows the reason and reloads the list', async () => {
+    const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => {})
+    vi.mocked(api.deleteQueueItem).mockRejectedValue(new Error('Cannot delete a processing item'))
+    renderQueue()
+    fireEvent.click(within(await rowOf('rmFailed0001')).getByRole('button', { name: remove }))
+    await waitFor(() => expect(alertSpy).toHaveBeenCalledWith('Cannot delete a processing item'))
+    expect(vi.mocked(api.getQueue).mock.calls.length).toBeGreaterThan(1)
+    expect(screen.getAllByText('rmFailed0001').length).toBeGreaterThan(0)
+  })
+
+  it('Clean failed and Retry failed keep their meaning (counts: failed + stuck partial / failed + live partial)', async () => {
+    renderQueue()
+    expect(await screen.findByRole('button', { name: /Clean failed \(2\)/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /Retry failed \(2\)/ })).toBeTruthy()
   })
 })
 

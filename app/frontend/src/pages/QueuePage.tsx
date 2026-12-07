@@ -37,6 +37,10 @@ function formatTime(iso: string | null) {
 const isStuckPartial = (i: QueueItem) => i.status === 'partial' && i.retryable === false
 const isCleanable = (i: QueueItem) => i.status === 'failed' || isStuckPartial(i)
 
+// Rows that are over: each can be removed from the queue (the record only; never the video, its text, its step runs or files)
+const FINISHED = new Set(['failed', 'partial', 'skipped', 'done'])
+const REMOVE_TITLE = 'Remove from the queue (only this row: the video, its text and its files stay)'
+
 const STATUS_ORDER: Record<string, number> = { processing: 0, pending: 1, failed: 2, partial: 2, done: 3, skipped: 4 }
 
 export default function QueuePage() {
@@ -90,6 +94,7 @@ export default function QueuePage() {
       setItems(prev => prev.filter(i => i.id !== id))
     } catch (err) {
       alert(err instanceof Error ? err.message : 'Failed to delete')
+      load()                                  // the row may have changed meanwhile (it started running): show how it is now
     }
   }
 
@@ -418,24 +423,30 @@ export default function QueuePage() {
                               stop_circle
                             </button>
                           )}
-                          {isStuckPartial(item) && (
-                            <button
-                              onClick={() => handleDelete(item.id)}
-                              title="Nothing left to retry: remove from the queue"
-                              className="material-symbols-outlined text-[18px] text-outline hover:text-error transition-colors"
-                            >
-                              close
-                            </button>
-                          )}
-                          {(item.status === 'failed' || (item.status === 'partial' && !isStuckPartial(item))) && (
-                            <button
-                              onClick={() => handleRetry(item.id)}
-                              title={item.status === 'partial' ? 'Retry the failed stages' : 'Retry'}
-                              className="material-symbols-outlined text-[18px] text-outline hover:text-primary transition-colors"
-                            >
-                              replay
-                            </button>
-                          )}
+                          {/* Retry (where there is something to retry) and Remove side by side. Remove drops only the queue record;
+                              the video, its text, its step runs and its files stay. Every finished row has it. */}
+                          <div className="inline-flex items-center justify-center gap-2">
+                            {(item.status === 'failed' || (item.status === 'partial' && !isStuckPartial(item))) && (
+                              <button
+                                onClick={() => handleRetry(item.id)}
+                                title={item.status === 'partial' ? 'Retry the failed stages' : 'Retry'}
+                                aria-label={item.status === 'partial' ? 'Retry the failed stages' : 'Retry'}
+                                className="material-symbols-outlined text-[18px] text-outline hover:text-primary transition-colors"
+                              >
+                                replay
+                              </button>
+                            )}
+                            {FINISHED.has(item.status) && (
+                              <button
+                                onClick={() => handleDelete(item.id)}
+                                title={REMOVE_TITLE}
+                                aria-label="Remove from the queue"
+                                className="material-symbols-outlined text-[18px] text-outline hover:text-error transition-colors"
+                              >
+                                close
+                              </button>
+                            )}
+                          </div>
                         </td>
                       </tr>
 
