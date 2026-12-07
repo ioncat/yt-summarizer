@@ -65,3 +65,57 @@ async def test_a_running_row_cannot_be_deleted(client, seeded_video):
 
 async def test_a_missing_row_is_a_404(client):
     assert (await client.delete("/api/queue/987654")).status_code == 404
+
+
+# ---- the delete is atomic: a row the worker takes between the read and the delete is not deleted ----------------------------------------
+
+class _FlipAfterRead:
+    """A session whose first read of the item's status is followed at once by `after` (what another request or the worker did in that
+    moment); the status that was read is the old one, the delete then meets the new state."""
+
+    def __init__(self, db, after: str):
+        self._db, self._after, self._done = db, after, False
+
+    async def execute(self, stmt, params=None):
+        result = await self._db.execute(stmt, params) if params is not None else await self._db.execute(stmt)
+        if not self._done and "db_video_id FROM processing_queue" in str(stmt):
+            self._done = True
+            await self._db.execute(text(self._after), {"id": params["id"]})
+        return result
+
+    def __getattr__(self, name):
+        return getattr(self._db, name)
+
+
+@pytest.mark.parametrize("status", ["pending", "failed", "partial", "done"])
+async def test_a_row_that_starts_running_between_the_read_and_the_delete_is_a_conflict(client, status):
+    from services.queue_service import delete_item
+    item = await add_item(status)
+    async with AsyncSessionLocal() as db:
+        outcome = await delete_item(_FlipAfterRead(db, "UPDATE processing_queue SET status = 'processing' WHERE id = :id"), item)
+    assert outcome == "conflict"
+    async with AsyncSessionLocal() as db:
+        assert (await db.execute(text("SELECT status FROM processing_queue WHERE id = :id"), {"id": item})).scalar() == "processing"
+
+
+async def test_a_row_removed_by_someone_else_in_the_same_moment_is_not_found(client):
+    from services.queue_service import delete_item
+    item = await add_item("failed")
+    async with AsyncSessionLocal() as db:
+        outcome = await delete_item(_FlipAfterRead(db, "DELETE FROM processing_queue WHERE id = :id"), item)
+    assert outcome == "not_found"
+
+
+async def test_cancel_of_a_waiting_row_the_worker_just_took_says_stopping_and_keeps_the_row(client, monkeypatch):
+    from services import cancel, queue_service
+    item = await add_item("pending")
+    real = queue_service.delete_item
+
+    async def racing(db, item_id, message="x"):
+        return await real(_FlipAfterRead(db, "UPDATE processing_queue SET status = 'processing' WHERE id = :id"), item_id, message)
+
+    monkeypatch.setattr(queue_service, "delete_item", racing)
+    async with AsyncSessionLocal() as db:
+        outcome = await cancel.cancel_item(db, item)
+    assert outcome == "stopping"
+    assert await count("queue") == 1

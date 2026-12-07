@@ -552,6 +552,13 @@ describe('QueuePage Cancel (NS-16)', () => {
     expect(screen.getByTitle('Cancel: stop the running job')).toBeTruthy()
   })
 
+  it('Cancel and Stop have an accessible name, not just a tooltip', async () => {
+    renderQueue()
+    await screen.findByText('waiting0001')
+    expect(screen.getByRole('button', { name: 'Cancel: take it out of the queue' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Cancel: stop the running job' })).toBeTruthy()
+  })
+
   it('finished rows have no Cancel button', async () => {
     vi.mocked(api.getQueue).mockResolvedValue({
       items: [item(31, 'https://youtu.be/finished0001', { status: 'done' }), item(32, 'https://youtu.be/failed000001', { status: 'failed', error_message: 'x' })],

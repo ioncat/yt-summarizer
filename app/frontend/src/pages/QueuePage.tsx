@@ -408,6 +408,7 @@ export default function QueuePage() {
                             <button
                               onClick={() => handleCancel(item.id)}
                               title="Cancel: take it out of the queue"
+                              aria-label="Cancel: take it out of the queue"
                               className="material-symbols-outlined text-[18px] text-outline hover:text-error transition-colors"
                             >
                               close
@@ -418,6 +419,7 @@ export default function QueuePage() {
                               onClick={() => handleCancel(item.id)}
                               disabled={stopping.has(item.id)}
                               title={stopping.has(item.id) ? 'Stopping…' : 'Cancel: stop the running job'}
+                              aria-label={stopping.has(item.id) ? 'Stopping…' : 'Cancel: stop the running job'}
                               className="material-symbols-outlined text-[18px] text-outline hover:text-error transition-colors disabled:opacity-40"
                             >
                               stop_circle

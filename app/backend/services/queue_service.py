@@ -226,7 +226,7 @@ async def get_queue_counts(db: AsyncSession) -> dict[str, int]:
 
 
 async def delete_item(db: AsyncSession, item_id: int, upload_message: str = "Removed from the queue") -> str:
-    """Delete a pending item. Returns 'deleted' | 'not_found' | 'conflict'. `upload_message` is what the task of a removed
+    """Delete a queue item that is not running. Returns 'deleted' | 'not_found' | 'conflict'. `upload_message` is what the task of a removed
     upload shows (Stop says "Transcription stopped")."""
     result = await db.execute(
         text("SELECT status, video_id, pipeline_stages, url, db_video_id FROM processing_queue WHERE id = :id"),
@@ -237,10 +237,15 @@ async def delete_item(db: AsyncSession, item_id: int, upload_message: str = "Rem
         return "not_found"
     if row[0] == "processing":
         return "conflict"
-    await db.execute(
-        text("DELETE FROM processing_queue WHERE id = :id"), {"id": item_id}
+    # The status was read a moment ago; the worker may have taken the row since. The delete itself says "not running", so a row
+    # that started in between is never deleted from under the worker.
+    deleted = await db.execute(
+        text("DELETE FROM processing_queue WHERE id = :id AND status != 'processing'"), {"id": item_id}
     )
     await db.commit()
+    if deleted.rowcount == 0:
+        still_there = (await db.execute(text("SELECT 1 FROM processing_queue WHERE id = :id"), {"id": item_id})).first()
+        return "conflict" if still_there else "not_found"       # (gone: someone else removed it in the same moment)
     if row[1]:
         for stage in STAGE_COLUMNS:
             if f'"{stage}"' in (row[2] or ""):
