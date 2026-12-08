@@ -508,15 +508,50 @@ svg.mindmap-svg.markmap {
   --markmap-highlight-bg: var(--warn-soft);
   --markmap-circle-open-bg: var(--bg);
 }
-.markdown-content p { margin: 0 0 0.75em; }
-.markdown-content h1,.markdown-content h2,.markdown-content h3 { margin: 1em 0 0.4em; font-weight: 600; }
-.markdown-content ul,.markdown-content ol { padding-left: 1.5em; margin: 0 0 0.75em; }
-.markdown-content li { margin-bottom: 0.25em; }
-.markdown-content code { background: var(--surface-2); border-radius: 3px; padding: 0.1em 0.35em; font-size: 0.88em; }
-.markdown-content pre { background: var(--surface-2); border-radius: 6px; padding: 0.75em 1em; overflow-x: auto; margin-bottom: 0.75em; }
-.markdown-content pre code { background: none; padding: 0; }
-.markdown-content strong { font-weight: 600; }
-.markdown-content blockquote { border-left: 3px solid var(--border-strong); margin: 0 0 0.75em; padding-left: 1em; color: var(--text-muted); }
+/* Rendered Markdown (summary, cleaned text and chat answers). Tailwind's preflight strips list markers, heading sizes and link
+   styling, so they are restored here; every colour is a theme variable, so light and dark both follow. */
+:is(.markdown-content, .chat-markdown) > :first-child { margin-top: 0; }
+:is(.markdown-content, .chat-markdown) p { margin: 0 0 0.75em; }
+:is(.markdown-content, .chat-markdown) h1,
+:is(.markdown-content, .chat-markdown) h2,
+:is(.markdown-content, .chat-markdown) h3,
+:is(.markdown-content, .chat-markdown) h4,
+:is(.markdown-content, .chat-markdown) h5,
+:is(.markdown-content, .chat-markdown) h6 { color: var(--text); font-weight: 700; line-height: 1.3; margin: 1.3em 0 0.45em; }
+:is(.markdown-content, .chat-markdown) h1 { font-size: 1.45em; }
+:is(.markdown-content, .chat-markdown) h2 { font-size: 1.25em; }
+:is(.markdown-content, .chat-markdown) h3 { font-size: 1.1em; }
+:is(.markdown-content, .chat-markdown) h4 { font-size: 1em; }
+:is(.markdown-content, .chat-markdown) h5,
+:is(.markdown-content, .chat-markdown) h6 { font-size: 0.95em; color: var(--text-muted); }
+:is(.markdown-content, .chat-markdown) ul,
+:is(.markdown-content, .chat-markdown) ol { padding-left: 1.6em; margin: 0 0 0.75em; }
+:is(.markdown-content, .chat-markdown) ul { list-style: disc outside; }
+:is(.markdown-content, .chat-markdown) ol { list-style: decimal outside; }
+:is(.markdown-content, .chat-markdown) ul ul { list-style-type: circle; }
+:is(.markdown-content, .chat-markdown) ul ul ul { list-style-type: square; }
+:is(.markdown-content, .chat-markdown) ol ol { list-style-type: lower-alpha; }
+:is(.markdown-content, .chat-markdown) li { margin: 0 0 0.25em; padding-left: 0.2em; }
+:is(.markdown-content, .chat-markdown) li::marker { color: var(--text-muted); }
+:is(.markdown-content, .chat-markdown) li > p { margin: 0 0 0.35em; }
+:is(.markdown-content, .chat-markdown) li > ul,
+:is(.markdown-content, .chat-markdown) li > ol { margin: 0.25em 0 0.25em; }
+:is(.markdown-content, .chat-markdown) .contains-task-list,
+:is(.markdown-content, .chat-markdown) .task-list-item { list-style: none; }
+:is(.markdown-content, .chat-markdown) .task-list-item input { margin-right: 0.45em; }
+:is(.markdown-content, .chat-markdown) strong { font-weight: 700; }
+:is(.markdown-content, .chat-markdown) em { font-style: italic; }
+:is(.markdown-content, .chat-markdown) del { color: var(--text-muted); }
+:is(.markdown-content, .chat-markdown) a { color: var(--link, var(--accent)); text-decoration: underline; text-underline-offset: 2px; }
+:is(.markdown-content, .chat-markdown) a:hover { color: var(--link-hover); }
+:is(.markdown-content, .chat-markdown) blockquote { border-left: 3px solid var(--border-strong); margin: 0 0 0.75em; padding: 0.1em 0 0.1em 1em; color: var(--text-muted); }
+:is(.markdown-content, .chat-markdown) blockquote > :last-child { margin-bottom: 0; }
+:is(.markdown-content, .chat-markdown) hr { border: 0; border-top: 1px solid var(--border-strong); margin: 1.25em 0; }
+:is(.markdown-content, .chat-markdown) code { background: var(--surface-3); border-radius: 3px; padding: 0.1em 0.35em; font-size: 0.88em; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+:is(.markdown-content, .chat-markdown) pre { background: var(--surface-3); border: 1px solid var(--border); border-radius: 6px; padding: 0.75em 1em; overflow-x: auto; margin: 0 0 0.75em; white-space: pre; line-height: 1.5; }
+:is(.markdown-content, .chat-markdown) pre code { background: none; padding: 0; font-size: 0.88em; }
+.chat-markdown { white-space: normal; }
+.chat-markdown > :last-child { margin-bottom: 0; }
 /* Markdown tables (GFM): bordered, a tinted header, narrow cells, and a sideways scroll for a wide one. Colours are theme variables,
    so light and dark both follow. */
 .md-table-scroll { overflow-x: auto; margin: 0 0 0.75em; max-width: 100%; }
@@ -525,13 +560,6 @@ svg.mindmap-svg.markmap {
 .md-table-scroll th { background: var(--surface-3); color: var(--text); font-weight: 600; white-space: nowrap; }
 .md-table-scroll td { color: var(--text); }
 .md-table-scroll tbody tr:nth-child(even) td { background: var(--surface-2); }
-.chat-markdown { white-space: normal; }
-.chat-markdown p { margin: 0 0 0.6em; }
-.chat-markdown p:last-child { margin-bottom: 0; }
-.chat-markdown ul, .chat-markdown ol { padding-left: 1.5em; margin: 0 0 0.6em; }
-.chat-markdown code { background: var(--surface-2); border-radius: 3px; padding: 0.1em 0.35em; font-size: 0.88em; }
-.chat-markdown pre { background: var(--surface-2); border-radius: 6px; padding: 0.75em 1em; overflow-x: auto; margin-bottom: 0.6em; white-space: pre; }
-.chat-markdown pre code { background: none; padding: 0; }
 .result-tab { padding: 0.5rem 1.4rem; background: transparent; border: none; border-bottom: 2px solid transparent; color: var(--text-faint); cursor: pointer; font-size: 0.9rem; font-weight: 500; transition: color 0.15s, border-color 0.15s; display: inline-flex; align-items: center; gap: 0.4rem; }
 .section-divider { border: none; border-top: 1px solid var(--border); margin: 0.75rem 0; }
 .result-tab:hover:not(.tab-unavailable) { color: var(--text); }

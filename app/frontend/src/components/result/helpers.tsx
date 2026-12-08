@@ -18,7 +18,8 @@ export type ChatMsg = { role: 'user' | 'assistant'; content: string }
 
 // A wide table scrolls sideways inside its own box instead of stretching the page.
 const MARKDOWN_COMPONENTS = {
-  table: (props: React.ComponentProps<'table'>) => <div className="md-table-scroll"><table {...props} /></div>,
+  // (react-markdown passes its syntax-tree `node` too: it is not a DOM attribute, so it is left out)
+  table: ({ node: _node, ...props }: React.ComponentProps<'table'> & { node?: unknown }) => <div className="md-table-scroll"><table {...props} /></div>,
 }
 
 /** Model output as Markdown with GitHub tables (remark-gfm). Never HTML: no raw-HTML plugin is used, so tags in the text are shown as text. `variant="chat"`

@@ -94,6 +94,36 @@ describe('Markdown tables (GFM)', () => {
   })
 })
 
+const DOC = [
+  '# One', '## Two', '### Three', '#### Four', '',
+  'Intro with `code` and **bold**.', '',
+  '- apple', '- pear', '  - green', '  - yellow', '', '1. first', '2. second', '',
+  '> quoted', '', '---', '', '```', 'a = 1', '```',
+].join('\n')
+
+describe('Markdown structure (headings, lists, quotes, code)', () => {
+  it.each(['summary', 'chat'] as const)('the %s renders headings as h1-h4, lists as ul/ol with li, and the rest as tags', (tab) => {
+    const { container } = tab === 'summary'
+      ? view({ tab, md: true, summary: DOC })
+      : view({ tab, md: true, chat: [assistant(DOC)] })
+    expect(['h1', 'h2', 'h3', 'h4'].map(t => container.querySelector(t)?.textContent)).toEqual(['One', 'Two', 'Three', 'Four'])
+    const lists = container.querySelectorAll('ul, ol')
+    expect(Array.from(lists).map(l => l.tagName)).toEqual(['UL', 'UL', 'OL'])                 // the nested list is a ul inside a li
+    expect(container.querySelector('ul > li > ul > li')?.textContent).toBe('green')
+    expect(Array.from(container.querySelectorAll('ol > li')).map(li => li.textContent)).toEqual(['first', 'second'])
+    expect(container.querySelector('blockquote')?.textContent).toContain('quoted')
+    expect(container.querySelector('hr')).not.toBeNull()
+    expect(container.querySelector('pre code')?.textContent).toContain('a = 1')
+    expect(container.querySelector('p code')?.textContent).toBe('code')
+  })
+
+  it('the table box and the table carry no react-markdown "node" attribute', () => {
+    const { container } = view({ tab: 'summary', md: true, summary: TABLE })
+    expect(container.querySelector('table')!.hasAttribute('node')).toBe(false)
+    expect(container.querySelector('.md-table-scroll')!.hasAttribute('node')).toBe(false)
+  })
+})
+
 describe('model output is never HTML', () => {
   const html = 'Look: <img src=x onerror="alert(1)"> and <script>alert(2)</script> and <b>bold</b>'
 
