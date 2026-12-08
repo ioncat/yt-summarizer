@@ -49,6 +49,51 @@ describe('Markdown in the chat follows the MD toggle', () => {
   })
 })
 
+const TABLE = '| Name | Qty |\n| --- | ---: |\n| Apples | 3 |\n| Pears | 12 |'
+
+function rows(container: HTMLElement) {
+  return Array.from(container.querySelectorAll('tr')).map(tr => Array.from(tr.querySelectorAll('th, td')).map(c => c.textContent))
+}
+
+describe('Markdown tables (GFM)', () => {
+  it.each(['summary', 'chat'] as const)('ON: a table in the %s renders as a <table> with its rows', (tab) => {
+    const text = `Before\n\n${TABLE}\n\nAfter`
+    const { container } = tab === 'summary'
+      ? view({ tab, md: true, summary: text })
+      : view({ tab, md: true, chat: [assistant(text)] })
+    expect(container.querySelectorAll('table')).toHaveLength(1)
+    expect(container.querySelectorAll('thead th')).toHaveLength(2)
+    expect(rows(container)).toEqual([['Name', 'Qty'], ['Apples', '3'], ['Pears', '12']])
+    expect(container.querySelector('.md-table-scroll > table')).not.toBeNull()          // wrapped, so a wide table scrolls
+    expect(screen.getByText('After')).toBeTruthy()
+  })
+
+  it.each(['summary', 'chat'] as const)('OFF: the same text in the %s stays plain, pipes and all', (tab) => {
+    const { container } = tab === 'summary'
+      ? view({ tab, md: false, summary: TABLE })
+      : view({ tab, md: false, chat: [assistant(TABLE)] })
+    expect(container.querySelector('table')).toBeNull()
+    expect(container.textContent).toContain('| Apples | 3 |')
+  })
+
+  it('lines with pipes but no delimiter row are text, not a table', () => {
+    const text = '| Name | Qty |\n| Apples | 3 |'
+    const summary = view({ tab: 'summary', md: true, summary: text })
+    expect(summary.container.querySelector('table')).toBeNull()
+    expect(summary.container.textContent).toContain('| Apples | 3 |')
+    summary.unmount()
+    const chat = view({ tab: 'chat', md: true, chat: [assistant(text)] })
+    expect(chat.container.querySelector('table')).toBeNull()
+  })
+
+  it('a table cell keeps Markdown inside it but never HTML', () => {
+    const { container } = view({ tab: 'summary', md: true, summary: '| A |\n| --- |\n| **bold** <img src=x onerror=alert(1)> |' })
+    expect(container.querySelector('td strong')?.textContent).toBe('bold')
+    expect(container.querySelector('img')).toBeNull()
+    expect(container.querySelector('td')?.textContent).toContain('<img src=x onerror=alert(1)>')
+  })
+})
+
 describe('model output is never HTML', () => {
   const html = 'Look: <img src=x onerror="alert(1)"> and <script>alert(2)</script> and <b>bold</b>'
 
