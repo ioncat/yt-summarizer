@@ -1,5 +1,4 @@
 import { lazy, Suspense, RefObject } from 'react'
-import ReactMarkdown from 'react-markdown'
 import { ResultResponse } from '../../api'
 import { renderText } from '../../utils/renderText'
 import { Tab, ChatMsg, MarkdownContent } from './helpers'
@@ -25,8 +24,8 @@ export function TabContent({ result, activeTab, markdownEnabled, setMarkdownEnab
   return (
           <div className="px-6 pb-8">
 
-            {/* MD toggle pill — shown inside content for summary and cleaned tabs */}
-            {(activeTab === 'summary' || activeTab === 'cleaned') && (
+            {/* MD toggle pill — shown inside content for the summary, cleaned and chat tabs; it decides for all three */}
+            {(activeTab === 'summary' || activeTab === 'cleaned' || (activeTab === 'chat' && chatHistory.length > 0)) && (
               <div className="flex justify-end mb-2">
                 <button
                   onClick={() => { const next = !markdownEnabled; setMarkdownEnabled(next); localStorage.setItem('yt-md-enabled', String(next)) }}
@@ -92,9 +91,9 @@ export function TabContent({ result, activeTab, markdownEnabled, setMarkdownEnab
                     {chatHistory.map((msg, i) => (
                       <div key={i} className={`chat-msg chat-msg--${msg.role}`}>
                         {msg.content
-                          ? (msg.role === 'assistant'
-                              ? <ReactMarkdown>{msg.content}</ReactMarkdown>
-                              : msg.content)
+                          ? (msg.role === 'assistant' && markdownEnabled
+                              ? <MarkdownContent text={msg.content} variant="chat" />
+                              : msg.content)               /* plain text (the bubble keeps line breaks): MD off, or your own message */
                           : (msg.role === 'assistant' && isChatting
                               ? <span className="chat-typing"><span className="chat-typing-dot" /><span className="chat-typing-dot" /><span className="chat-typing-dot" /></span>
                               : null)}

@@ -15,10 +15,17 @@ export type Setter<T> = Dispatch<SetStateAction<T>>
 export type Tab = 'subtitles' | 'cleaned' | 'summary' | 'mindmap' | 'chat'
 export type ChatMsg = { role: 'user' | 'assistant'; content: string }
 
-export function MarkdownContent({ text }: { text: string }) {
+// A wide table scrolls sideways inside its own box instead of stretching the page.
+const MARKDOWN_COMPONENTS = {
+  table: (props: React.ComponentProps<'table'>) => <div className="md-table-scroll"><table {...props} /></div>,
+}
+
+/** Model output as Markdown. Never HTML: no raw-HTML plugin is used, so tags in the text are shown as text. `variant="chat"`
+ *  is for a chat answer (it keeps the chat bubble's own spacing); the default is a document (summary, cleaned text). */
+export function MarkdownContent({ text, variant = 'document' }: { text: string; variant?: 'document' | 'chat' }) {
   return (
-    <div className="formatted-text markdown-content">
-      <ReactMarkdown>{text}</ReactMarkdown>
+    <div className={variant === 'chat' ? 'chat-markdown' : 'formatted-text markdown-content'}>
+      <ReactMarkdown components={MARKDOWN_COMPONENTS}>{text}</ReactMarkdown>
     </div>
   )
 }

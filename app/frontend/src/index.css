@@ -517,6 +517,21 @@ svg.mindmap-svg.markmap {
 .markdown-content pre code { background: none; padding: 0; }
 .markdown-content strong { font-weight: 600; }
 .markdown-content blockquote { border-left: 3px solid var(--border-strong); margin: 0 0 0.75em; padding-left: 1em; color: var(--text-muted); }
+/* Markdown tables (GFM): bordered, a tinted header, narrow cells, and a sideways scroll for a wide one. Colours are theme variables,
+   so light and dark both follow. */
+.md-table-scroll { overflow-x: auto; margin: 0 0 0.75em; max-width: 100%; }
+.md-table-scroll table { border-collapse: collapse; font-size: 0.9em; line-height: 1.5; white-space: normal; }
+.md-table-scroll th, .md-table-scroll td { border: 1px solid var(--border-strong); padding: 0.4em 0.75em; text-align: left; vertical-align: top; }
+.md-table-scroll th { background: var(--surface-3); color: var(--text); font-weight: 600; white-space: nowrap; }
+.md-table-scroll td { color: var(--text); }
+.md-table-scroll tbody tr:nth-child(even) td { background: var(--surface-2); }
+.chat-markdown { white-space: normal; }
+.chat-markdown p { margin: 0 0 0.6em; }
+.chat-markdown p:last-child { margin-bottom: 0; }
+.chat-markdown ul, .chat-markdown ol { padding-left: 1.5em; margin: 0 0 0.6em; }
+.chat-markdown code { background: var(--surface-2); border-radius: 3px; padding: 0.1em 0.35em; font-size: 0.88em; }
+.chat-markdown pre { background: var(--surface-2); border-radius: 6px; padding: 0.75em 1em; overflow-x: auto; margin-bottom: 0.6em; white-space: pre; }
+.chat-markdown pre code { background: none; padding: 0; }
 .result-tab { padding: 0.5rem 1.4rem; background: transparent; border: none; border-bottom: 2px solid transparent; color: var(--text-faint); cursor: pointer; font-size: 0.9rem; font-weight: 500; transition: color 0.15s, border-color 0.15s; display: inline-flex; align-items: center; gap: 0.4rem; }
 .section-divider { border: none; border-top: 1px solid var(--border); margin: 0.75rem 0; }
 .result-tab:hover:not(.tab-unavailable) { color: var(--text); }
