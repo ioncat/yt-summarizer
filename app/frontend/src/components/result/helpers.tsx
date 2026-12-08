@@ -2,6 +2,8 @@ import type { Dispatch, SetStateAction } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 
+import { cleanMarkdown } from '../../utils/cleanMarkdown'
+
 import type { ResultResponse, StageName } from '../../api'
 
 /** After Stop the page shows the stage as stopped at once (the poll is off, and the server ends the run a moment later):
@@ -27,7 +29,8 @@ const MARKDOWN_COMPONENTS = {
 export function MarkdownContent({ text, variant = 'document' }: { text: string; variant?: 'document' | 'chat' }) {
   return (
     <div className={variant === 'chat' ? 'chat-markdown' : 'formatted-text markdown-content'}>
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={MARKDOWN_COMPONENTS}>{text}</ReactMarkdown>
+      {/* cleanMarkdown: display only; old summaries were stored with a bold marker split off a heading (NS-17 item 15) */}
+      <ReactMarkdown remarkPlugins={[remarkGfm]} components={MARKDOWN_COMPONENTS}>{cleanMarkdown(text)}</ReactMarkdown>
     </div>
   )
 }
