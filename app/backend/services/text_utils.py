@@ -18,75 +18,205 @@ _HEADING_MAX = 120
 #     *   **## Title**
 # The splitter below then cut the line at the '##', which left "*   **" alone on a line and "Title**" on the heading.
 # clean_markdown_artifacts() runs first and repairs these lines; it is line based, deterministic and idempotent, and it leaves fenced
-# code, table rows, horizontal rules and valid lists alone.
-# (The same rules are in app/frontend/src/utils/cleanMarkdown.ts, which tidies old stored summaries on display; keep them in step.)
+# code, table rows, indented code, horizontal rules and valid lists alone.
+#
+# Every line is parsed by hand (no regex with neighbouring \s* parts): a model stuck on a run of spaces must not make this
+# quadratic. The same rules, line for line, are in app/frontend/src/utils/cleanMarkdown.ts (old stored summaries are tidied on
+# display); keep them in step. tests/data/markdown_clean_cases.json holds seeded cases both sides must agree on.
 
-_FENCE_RE = re.compile(r"^\s*(```|~~~)")
-_HR_RE = re.compile(r"^\s*([*\-_])(\s*\1){2,}\s*$")                       # ---  ***  ___  (a horizontal rule, not a marker)
-_LONE_MARKER_RE = re.compile(r"^\s*(?:[*+\-]\s*)?(?:\*\*|__)?\s*$")      # "**"  "*   **"  "-"  "__"  (nothing else on the line)
-_HEADING_LINE_RE = re.compile(r"^\s*(?:[*+\-]\s+)?(?:\*\*|__)?\s*(#{1,6})[ \t]+(.*?)\s*$")
-_MARK_BEFORE_HASHES_RE = re.compile(r"(?:\*\*|__)[ \t]*(?=#{1,6}[ \t])")
+_WS = " \t\r\f\v "                      # what counts as whitespace here (the same set in the TypeScript port)
+_DIGITS = "0123456789"
+_MAX_PASSES = 6
+_HASH_RUN_RE = re.compile(r"(?<!#)#{1,6}(?=[ \t])")      # "## " that starts a heading
 _BOLD_RE = re.compile(r"\*\*|__")
+
+
+def _strip(s: str) -> str:
+    return s.strip(_WS)
+
+
+def _skip_ws(s: str, i: int) -> int:
+    n = len(s)
+    while i < n and s[i] in _WS:
+        i += 1
+    return i
+
+
+def _is_bold(s: str, i: int) -> bool:
+    return s.startswith("**", i) or s.startswith("__", i)
+
+
+def _indented(line: str) -> bool:
+    """4 or more leading spaces (or a tab): in Markdown that is a code block, not a heading."""
+    lead = len(line) - len(line.lstrip(_WS))
+    return lead >= 4 or "\t" in line[:lead]
+
+
+def _parse_heading(s: str) -> tuple[int, str] | None:
+    """(level, title) for a stripped line that is a heading, possibly behind a list marker and bold openers
+    ("## T", "*   **## T**", "1. **## T**", "## **T**"), else None. The title still has its stray markers."""
+    n = len(s)
+    i = 0
+    while i < n:                                                            # list markers and bold openers, any mix
+        c = s[i]
+        if c in "*+-" and i + 1 < n and s[i + 1] in _WS:
+            i = _skip_ws(s, i + 1)
+        elif c in _DIGITS:
+            j = i
+            while j < n and s[j] in _DIGITS:
+                j += 1
+            if 1 <= j - i <= 9 and j + 1 < n and s[j] in ".)" and s[j + 1] in _WS:
+                i = _skip_ws(s, j + 1)
+            else:
+                break
+        elif _is_bold(s, i):
+            i = _skip_ws(s, i + 2)
+        else:
+            break
+    j = i
+    while j < n and s[j] == "#":
+        j += 1
+    level = j - i
+    if not 1 <= level <= 6 or (j < n and s[j] not in " \t"):
+        return None
+    return level, s[j:].strip(_WS)
+
+
+def _lone_marker(s: str) -> str | None:
+    """For a stripped line that holds nothing but a bold marker or an empty bullet: "drop", or "rule" when it is also a valid
+    horizontal rule ("*   **"). None for any other line ("***", "---", "* * *" are rules and are not touched)."""
+    if s in ("**", "__"):
+        return "drop"
+    if s[0] in "*+-":
+        rest = s[1:]
+        if not rest:
+            return "drop"                                                   # an empty bullet
+        if rest[0] in _WS:
+            marker = rest.lstrip(_WS)
+            if marker in ("**", "__"):
+                return "rule" if marker[0] == s[0] else "drop"
+    return None
 
 
 def _tidy_heading_text(title: str) -> str:
     """A heading's own text without a stray bold marker: "Title**" -> "Title", "**Title**" -> "Title"; "A **b** c" stays."""
-    title = title.strip()
-    if len(title) >= 4 and title[:2] in ("**", "__") and title[-2:] == title[:2] and len(_BOLD_RE.findall(title)) == 2:
-        return title[2:-2].strip()                                         # the whole heading is bold: "## **Title**"
+    title = _strip(title)
     marks = list(_BOLD_RE.finditer(title))
-    if len(marks) % 2 == 1:                                                # one marker left over from the wrapper: drop the last
+    if len(title) >= 4 and len(marks) == 2 and title[:2] in ("**", "__") and title[-2:] == title[:2]:
+        return _strip(title[2:-2])                                          # the whole heading is bold: "## **Title**"
+    if len(marks) % 2 == 1:                                                 # one marker left over from the wrapper: drop the last
         last = marks[-1]
-        return re.sub(r" {2,}", " ", title[:last.start()] + title[last.end():]).strip()
+        return _strip(re.sub(r" {2,}", " ", title[:last.start()] + title[last.end():]))
     return title
 
 
-def _heading_follows(lines: list[str], i: int) -> bool:
-    """Is the next non-blank line after lines[i] a '## ' heading? ("*   **" alone is also a valid horizontal rule: it is an
-    artifact only in front of a heading.)"""
-    for nxt in lines[i + 1:]:
-        if nxt.strip():
-            return bool(_HEADING_LINE_RE.match(nxt))
-    return False
+def _unwrap_inline_headings(line: str) -> str:
+    """A bold marker glued in front of a mid-line "## " ("text **## Title**") is removed; the splitter then separates the heading."""
+    if "#" not in line:
+        return line
+    cuts: list[tuple[int, int]] = []
+    for m in _HASH_RUN_RE.finditer(line):
+        p = first = m.start()
+        while True:
+            k = first
+            while k > 0 and line[k - 1] in " \t":
+                k -= 1
+            if k >= 2 and line[k - 2:k] in ("**", "__"):
+                first = k - 2
+            else:
+                break
+        if first < p:
+            cuts.append((first, p))
+    if not cuts:
+        return line
+    out, at = [], 0
+    for a, b in cuts:
+        out.append(line[at:a])
+        at = b
+    out.append(line[at:])
+    return "".join(out)
+
+
+def _clean_once(text: str) -> str:
+    lines = text.replace("\r\n", "\n").split("\n")
+    kinds: list[str] = []                       # code | blank | drop | rule | heading | indented | text
+    headings: list[tuple[int, str] | None] = []
+    in_code = False
+    for line in lines:
+        s = _strip(line)
+        head = None
+        if s.startswith("```") or s.startswith("~~~"):
+            in_code = not in_code
+            kind = "code"
+        elif in_code or s.startswith("|"):
+            kind = "code"
+        elif not s:
+            kind = "blank"
+        elif (lone := _lone_marker(s)) is not None:
+            kind = lone
+        elif _indented(line):
+            kind = "indented"
+        elif (head := _parse_heading(s)) is not None:
+            kind = "heading"
+        else:
+            kind = "text"
+        kinds.append(kind)
+        headings.append(head)
+
+    keep = [True] * len(lines)                  # bottom up: "*   **" goes only when a heading follows the lines that stay
+    next_is_heading = False
+    for i in range(len(lines) - 1, -1, -1):
+        kind = kinds[i]
+        if kind == "blank":
+            continue
+        if kind == "drop" or (kind == "rule" and next_is_heading):
+            keep[i] = False
+            continue
+        next_is_heading = kind == "heading"
+
+    out: list[str] = []
+    for i, line in enumerate(lines):
+        if not keep[i]:
+            continue
+        kind = kinds[i]
+        if kind == "heading":
+            level, title = headings[i]
+            title = _tidy_heading_text(title)
+            out.append(f"{'#' * level} {title}" if title else "")
+        elif kind == "blank":
+            out.append("")
+        elif kind == "text":
+            out.append(_unwrap_inline_headings(line))
+        else:
+            out.append(line)
+
+    cleaned: list[str] = []
+    for line in out:                                                        # one blank line at most, none at the ends
+        if not _strip(line) and (not cleaned or not cleaned[-1]):
+            continue
+        cleaned.append(line if _strip(line) else "")
+    while cleaned and not cleaned[-1]:
+        cleaned.pop()
+    return "\n".join(cleaned)
 
 
 def clean_markdown_artifacts(text: str) -> str:
     """Repair the artifacts models leave around headings and bullets, outside code blocks and tables:
-      - "**## Title**", "*   **## Title**", "## **Title**", "## Title**"  ->  "## Title"
-      - a line holding only a bold marker or an empty bullet ("**", "*   **", "-")  ->  dropped
+      - "**## Title**", "*   **## Title**", "1. **## Title**", "## **Title**", "## Title**"  ->  "## Title"
+        (not when the line is indented 4+ spaces: that is a code block)
+      - a line holding only a bold marker or an empty bullet ("**", "-"), and "*   **" in front of a heading  ->  dropped
       - a bold marker glued in front of a mid-line "## " is removed (the splitter then separates the heading)
       - runs of blank lines collapse to one, and the text starts and ends without blank lines
-    Valid Markdown (lists, bold text, rules, tables, code) is returned unchanged; running it twice changes nothing."""
+    Valid Markdown (lists, bold text, rules such as "***", tables, code) is returned unchanged. Repeated until nothing changes
+    (a few passes at most), so cleaning cleaned text changes nothing."""
     if not text:
         return text
-    out: list[str] = []
-    in_code = False
-    lines = text.replace("\r\n", "\n").split("\n")
-    for i, line in enumerate(lines):
-        if _FENCE_RE.match(line):
-            in_code = not in_code
-            out.append(line)
-            continue
-        if in_code or line.lstrip().startswith("|"):
-            out.append(line)
-            continue
-        if line.strip() and _LONE_MARKER_RE.match(line) and (not _HR_RE.match(line) or _heading_follows(lines, i)):
-            continue                                                       # "**" / "*   **" on a line of its own
-        m = _HEADING_LINE_RE.match(line)
-        if m:
-            title = _tidy_heading_text(m.group(2))
-            out.append(f"{m.group(1)} {title}" if title else "")
-            continue
-        out.append(_MARK_BEFORE_HASHES_RE.sub("", line) if "#" in line else line)
-
-    cleaned: list[str] = []
-    for line in out:                                                       # one blank line at most, none at the ends
-        if not line.strip() and (not cleaned or not cleaned[-1].strip()):
-            continue
-        cleaned.append(line.rstrip() if not line.strip() else line)
-    while cleaned and not cleaned[-1].strip():
-        cleaned.pop()
-    return "\n".join(cleaned)
+    for _ in range(_MAX_PASSES):
+        cleaned = _clean_once(text)
+        if cleaned == text:
+            break
+        text = cleaned
+    return text
 
 
 def normalize_chapter_headings(text: str) -> str:
@@ -116,8 +246,9 @@ def normalize_chapter_headings(text: str) -> str:
     if not text or "##" not in text:
         return text
 
-    # Split on '## ' with any surrounding whitespace consumed.
-    parts = re.split(r"\s*##\s+", text)
+    # Split on '## ' (each part is stripped below, which also removes the whitespace in front of the marker; a leading \s* in the
+    # pattern would make a long run of spaces quadratic).
+    parts = re.split(r"##\s+", text)
     blocks: list[str] = []
 
     pre = parts[0].strip()

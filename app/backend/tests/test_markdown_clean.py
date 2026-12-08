@@ -102,3 +102,85 @@ def test_a_single_pass_summary_comes_out_clean(monkeypatch):
     out = asyncio.run(text_summarizer._single_pass(None, "text", None, None, "m", "http://x"))
     assert out.startswith("## Intro title\n\n*   First point.")
     assert "**" not in out
+
+
+# ---- review fixes: time, "***", stacked junk, ordered lists, indented code, and parity with the TypeScript port ---------------------------
+
+import json
+import os
+import random
+import time
+from pathlib import Path
+
+BIG = 200_000
+
+
+SLOW = {
+    "spaces": " " * BIG, "bullet then spaces": "* " + " " * BIG + "x", "heading then spaces": "## a" + " " * BIG + "b",
+    "spaces between words": "x" + " " * BIG + "y", "chain of bold markers": "** " * 60_000 + "## y", "stars": "*" * BIG,
+    "hashes": "#" * BIG, "empty bullets": "* " * 100_000, "tabs": "\t" * BIG,
+    "lone markers then heading": "*   **\n" * 50_000 + "## T**",
+    "digits": "1" * BIG + ". x", "empty headings": "## " * 60_000, "table row": "|" + " " * BIG + "x", "dash then bold": "- " + " " * BIG + "**",
+}
+
+
+@pytest.mark.parametrize("name", list(SLOW))
+def test_a_long_run_of_junk_is_cleaned_in_well_under_a_second(name):
+    text = SLOW[name]
+    start = time.perf_counter()
+    clean(text)
+    normalize(text)
+    assert time.perf_counter() - start < 1.0
+
+
+def test_a_real_rule_is_kept_even_in_front_of_a_heading():
+    text = "text\n\n***\n\n## H"
+    assert clean(text) == text
+    assert clean("text\n\n* * *\n\n## H") == "text\n\n* * *\n\n## H"
+
+
+def test_stacked_junk_in_front_of_a_heading_is_cleaned_in_one_go():
+    stacked = "*   **\n**\n*   **\n\n## T**"
+    assert clean(stacked) == "## T"
+    assert clean("***\n**\n\n## H") == "***\n\n## H"                      # the rule stays, the lone marker goes
+    assert clean("** ** ** ## y") == "## y"
+
+
+@pytest.mark.parametrize("line, expected", [
+    ("1. **## T**", "## T"), ("12) **## T**", "## T"), ("1. ## T", "## T"), ("2024 ## x", "2024 ## x"),
+    ("   ## indented a little", "## indented a little"),
+    ("    ## indented like code", "    ## indented like code"), ("\t## tab indented", "\t## tab indented"),
+    ("    *   **## nested artifact**", "    *   **## nested artifact**"),
+])
+def test_ordered_markers_and_indentation(line, expected):
+    assert clean(f"Before.\n\n{line}\n\nAfter.") == f"Before.\n\n{expected}\n\nAfter."
+
+
+# Seeded random text; the same cases and their expected outputs are in tests/data/markdown_clean_cases.json, and the TypeScript test
+# checks cleanMarkdown() against that file: the two cleaners cannot drift apart. (UPDATE_MD_FIXTURE=1 rewrites the file.)
+FIXTURE = Path(__file__).with_name("data") / "markdown_clean_cases.json"
+_TOKENS = ["**", "__", "*", "-", "+", "#", "##", "### ", "1.", "1) ", " ", "   ", "    ", "\t", "Title", "word", "\n", "\n\n", "```\n",
+           "|", "* * *", "***", "---", "**## ", "## ", "Привет", "- ", "* ", "~~~\n", "> "]
+
+
+def _cases(count: int = 2000, seed: int = 20261208) -> list[str]:
+    rnd = random.Random(seed)
+    return ["".join(rnd.choice(_TOKENS) for _ in range(rnd.randint(1, 16))) for _ in range(count)]
+
+
+if os.environ.get("UPDATE_MD_FIXTURE") == "1":
+    def test_update_the_fixture():
+        FIXTURE.parent.mkdir(exist_ok=True)
+        FIXTURE.write_text(json.dumps([[t, clean(t)] for t in _cases()], ensure_ascii=False, separators=(",", ":")), encoding="utf8")
+
+
+def test_the_shared_fixture_is_what_the_cleaner_gives():
+    recorded = json.loads(FIXTURE.read_text(encoding="utf8"))
+    assert [r[0] for r in recorded] == _cases()                         # same generator, same seed
+    assert [r[1] for r in recorded] == [clean(r[0]) for r in recorded]
+
+
+def test_cleaning_twice_changes_nothing_on_the_seeded_random_texts():
+    for text in _cases(5000, seed=7):
+        once = clean(text)
+        assert clean(once) == once, repr(text)
