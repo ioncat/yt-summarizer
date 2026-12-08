@@ -12,6 +12,83 @@ _SENT_BREAK_RE = re.compile(r"[.!?…]\s+(?=[A-ZА-ЯЁ])")
 _HEADING_MAX = 120
 
 
+# --- clean-up of Markdown artifacts in model output (NS-17 item 15) -------------------------------------------------------------------
+#
+# A model told to "return only bullet points" often turns a '## ' chapter heading into a bullet and bolds it:
+#     *   **## Title**
+# The splitter below then cut the line at the '##', which left "*   **" alone on a line and "Title**" on the heading.
+# clean_markdown_artifacts() runs first and repairs these lines; it is line based, deterministic and idempotent, and it leaves fenced
+# code, table rows, horizontal rules and valid lists alone.
+# (The same rules are in app/frontend/src/utils/cleanMarkdown.ts, which tidies old stored summaries on display; keep them in step.)
+
+_FENCE_RE = re.compile(r"^\s*(```|~~~)")
+_HR_RE = re.compile(r"^\s*([*\-_])(\s*\1){2,}\s*$")                       # ---  ***  ___  (a horizontal rule, not a marker)
+_LONE_MARKER_RE = re.compile(r"^\s*(?:[*+\-]\s*)?(?:\*\*|__)?\s*$")      # "**"  "*   **"  "-"  "__"  (nothing else on the line)
+_HEADING_LINE_RE = re.compile(r"^\s*(?:[*+\-]\s+)?(?:\*\*|__)?\s*(#{1,6})[ \t]+(.*?)\s*$")
+_MARK_BEFORE_HASHES_RE = re.compile(r"(?:\*\*|__)[ \t]*(?=#{1,6}[ \t])")
+_BOLD_RE = re.compile(r"\*\*|__")
+
+
+def _tidy_heading_text(title: str) -> str:
+    """A heading's own text without a stray bold marker: "Title**" -> "Title", "**Title**" -> "Title"; "A **b** c" stays."""
+    title = title.strip()
+    if len(title) >= 4 and title[:2] in ("**", "__") and title[-2:] == title[:2] and len(_BOLD_RE.findall(title)) == 2:
+        return title[2:-2].strip()                                         # the whole heading is bold: "## **Title**"
+    marks = list(_BOLD_RE.finditer(title))
+    if len(marks) % 2 == 1:                                                # one marker left over from the wrapper: drop the last
+        last = marks[-1]
+        return re.sub(r" {2,}", " ", title[:last.start()] + title[last.end():]).strip()
+    return title
+
+
+def _heading_follows(lines: list[str], i: int) -> bool:
+    """Is the next non-blank line after lines[i] a '## ' heading? ("*   **" alone is also a valid horizontal rule: it is an
+    artifact only in front of a heading.)"""
+    for nxt in lines[i + 1:]:
+        if nxt.strip():
+            return bool(_HEADING_LINE_RE.match(nxt))
+    return False
+
+
+def clean_markdown_artifacts(text: str) -> str:
+    """Repair the artifacts models leave around headings and bullets, outside code blocks and tables:
+      - "**## Title**", "*   **## Title**", "## **Title**", "## Title**"  ->  "## Title"
+      - a line holding only a bold marker or an empty bullet ("**", "*   **", "-")  ->  dropped
+      - a bold marker glued in front of a mid-line "## " is removed (the splitter then separates the heading)
+      - runs of blank lines collapse to one, and the text starts and ends without blank lines
+    Valid Markdown (lists, bold text, rules, tables, code) is returned unchanged; running it twice changes nothing."""
+    if not text:
+        return text
+    out: list[str] = []
+    in_code = False
+    lines = text.replace("\r\n", "\n").split("\n")
+    for i, line in enumerate(lines):
+        if _FENCE_RE.match(line):
+            in_code = not in_code
+            out.append(line)
+            continue
+        if in_code or line.lstrip().startswith("|"):
+            out.append(line)
+            continue
+        if line.strip() and _LONE_MARKER_RE.match(line) and (not _HR_RE.match(line) or _heading_follows(lines, i)):
+            continue                                                       # "**" / "*   **" on a line of its own
+        m = _HEADING_LINE_RE.match(line)
+        if m:
+            title = _tidy_heading_text(m.group(2))
+            out.append(f"{m.group(1)} {title}" if title else "")
+            continue
+        out.append(_MARK_BEFORE_HASHES_RE.sub("", line) if "#" in line else line)
+
+    cleaned: list[str] = []
+    for line in out:                                                       # one blank line at most, none at the ends
+        if not line.strip() and (not cleaned or not cleaned[-1].strip()):
+            continue
+        cleaned.append(line.rstrip() if not line.strip() else line)
+    while cleaned and not cleaned[-1].strip():
+        cleaned.pop()
+    return "\n".join(cleaned)
+
+
 def normalize_chapter_headings(text: str) -> str:
     """
     Ensure '## Heading' blocks are surrounded by blank lines and that the
@@ -32,8 +109,10 @@ def normalize_chapter_headings(text: str) -> str:
             - forced word-boundary cut at _HEADING_MAX.
       3. Re-emits 'pre\\n\\n## Heading\\n\\nbody\\n\\n## Heading2\\n\\nbody'.
 
-    Safe to call on text without any '## ' — returns input unchanged.
+    Artifacts around the headings ("**## Title**", "*   **" lines, ...) are repaired first (clean_markdown_artifacts).
+    Safe to call on text without any '## ' — returns input unchanged, apart from that clean-up.
     """
+    text = clean_markdown_artifacts(text)
     if not text or "##" not in text:
         return text
 
@@ -78,6 +157,7 @@ def normalize_chapter_headings(text: str) -> str:
                 blocks.append(body)
             continue
 
+        heading = _tidy_heading_text(heading) or heading
         block = f"## {heading}"
         if body:
             block += f"\n\n{body}"
