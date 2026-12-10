@@ -1,6 +1,6 @@
 # YT Summarizer
 
-Turns any YouTube video or local recording into a clean transcript, a short summary and a mind map, and lets you ask questions about it. Everything runs on your own computer with a local LLM.
+Turns any YouTube video or local recording into a clean transcript, a short summary and a mind map, and lets you ask questions about it. Everything runs on your own computer with a local LLM. Use it in the browser, or straight from Claude through its MCP server.
 
 ## Watch or skip
 
@@ -44,7 +44,7 @@ Long texts need a different approach than short ones, so the app picks the mode 
 
 ## Features
 
-- **Local AI** through [Ollama](https://ollama.com): no API keys, texts never leave the machine
+- **Local AI** through [Ollama](https://ollama.com): no API keys, no cloud
 - **Speech to text** for MP3, MP4, WAV, MKV and more, on GPU or CPU
 - **Queue**: one link or a list, live progress, stop, retry, resume after a restart
 - **Chapters** from the video are kept through cleanup and summary
@@ -53,7 +53,27 @@ Long texts need a different approach than short ones, so the app picks the mode 
 - **Benchmark**: 2 to 4 models side by side on the same text
 - **History** with search by title, channel or words inside the texts
 - **Download** of video (MP4) or audio (MP3)
-- **MCP server**: Claude Desktop, Claude Code and other agents can use it as a tool
+- **MCP server**: Claude and other AI agents work with your videos directly, see below
+
+## Use it from Claude (MCP)
+
+The app includes an MCP server, so Claude Desktop, Claude Code or any other MCP client can use it as a tool. Ask in plain words:
+
+- "Is this video worth watching?", with a link to it
+- "Which of my saved videos talk about pricing? Show the exact place."
+- "Summarize it with my local model."
+
+| Tool | What it does |
+|---|---|
+| `process_video` | extracts the transcript of a YouTube video |
+| `get_result` | returns the summary, transcript, cleaned text or mind map, long texts in pieces |
+| `search_history` | finds saved videos by title, channel or words inside the texts |
+| `run_cleanup` | cleans the transcript with the local LLM |
+| `run_summary` | writes the summary with the local LLM |
+
+What the agent reads goes to its own model, so a cloud agent such as Claude sees the texts you ask it about.
+
+Claude Desktop is connected in one click: **Settings → Connections**. For other clients see [MCP setup](docs/guides/MCP_SETUP.md).
 
 ## Quick start
 
@@ -121,7 +141,7 @@ None of them needs a GPU, a model or YouTube, and none touches your data.
 ## Privacy and safety
 
 - The backend listens on `127.0.0.1` only. It has no sign-in: do not expose it to a network.
-- Your texts stay on your computer. The app goes online for the video you asked for, for the models you download, to check for a newer yt-dlp, and for its web fonts (Google Fonts).
+- Your texts stay on your computer, unless you connect a cloud agent through MCP. The app goes online for the video you asked for, for the models you download, to check for a newer yt-dlp, and for its web fonts (Google Fonts).
 - Your cookies file gives access to your YouTube account. It stays in `app/data/`, which git ignores.
 - Use the tool for content you have the right to access, within the terms of the site it comes from.
 

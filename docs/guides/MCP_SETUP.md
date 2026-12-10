@@ -11,7 +11,7 @@ Connect YT Summarizer to Claude Desktop, Claude Code or another MCP client. Then
 
 ## Claude Desktop
 
-The app can write the configuration itself: look for **Claude Desktop** in **Settings**.
+The app can write the configuration itself: **Settings → Connections**. Close Claude Desktop completely first.
 
 To do it by hand, open the configuration file:
 
