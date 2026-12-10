@@ -19,7 +19,7 @@ _TRAIL_RE = re.compile(r'[,;.:!?]+$')
 
 
 # ---------------------------------------------------------------------------
-# Queue endpoints (Epic 34)
+# Queue endpoints
 # ---------------------------------------------------------------------------
 
 MAX_BULK_ITEMS = 500  # per request, for urls and for video_ids each

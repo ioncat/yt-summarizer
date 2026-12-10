@@ -58,5 +58,5 @@ docker-prod:
 clean:
 	find . -type d -name __pycache__ -exec rm -rf {} +
 	find . -type f -name "*.pyc" -delete
-	rm -rf frontend/node_modules frontend/dist frontend/build
-	rm -rf backend/.venv
+	rm -rf app/frontend/node_modules app/frontend/dist app/frontend/build
+	rm -rf app/backend/.venv

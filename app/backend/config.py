@@ -15,7 +15,7 @@ class Settings(BaseSettings):
 
     # Seed values — written to DB on first launch, then managed via web UI
     ollama_url: str = "http://localhost:11434"
-    ytdlp_path: str = "C:/ytdlp/yt-dlp.exe"
+    ytdlp_path: str = "yt-dlp"  # the one installed with requirements.txt (active venv)
     cookies_path: str = "../data/www.youtube.com_cookies.txt"
 
     subtitle_extraction_timeout: int = 30

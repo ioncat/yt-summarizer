@@ -1,4 +1,4 @@
-// Starts a throwaway copy of YT Summarizer for the tests (PLAN.md section 2):
+// Starts a throwaway copy of YT Summarizer for the tests (see README.md):
 // own backend source copy, own data folder, own DB, fake Ollama, fake yt-dlp, test ports only.
 import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';

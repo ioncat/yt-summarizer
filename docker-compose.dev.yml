@@ -4,10 +4,10 @@ services:
       context: ./app/backend
       dockerfile: Dockerfile
     ports:
-      - "9010:9010"
+      - "127.0.0.1:9010:9010"
     volumes:
       - ./app/backend:/app          # hot reload
-      - ./app/data:/app/data
+      - ./app/data:/data
     env_file:
       - .env
     environment:
@@ -20,7 +20,7 @@ services:
       context: ./app/frontend
       dockerfile: Dockerfile
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     volumes:
       - ./app/frontend/src:/app/src  # hot reload
     depends_on:

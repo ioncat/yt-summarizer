@@ -38,15 +38,10 @@ YT Summarizer extracts a YouTube video's subtitles, cleans them up with a local 
    ```
    ollama pull qwen2.5:7b
    ```
-2. **yt-dlp** — required for YouTube subtitle extraction. Two options:
-   - **Bundled** (recommended): download `yt-dlp.exe` to `app/data/yt-dlp.exe` — the app uses it automatically; no separate install needed.
-   - **System-installed**: install to PATH and set the full path in Settings → General.
-3. **Node.js v18+** — only needed if running the frontend dev server directly.
+2. **yt-dlp** — installed together with the backend (`requirements.txt`). To use another copy, set its full path in Settings → General.
+3. **Node.js v18+** — runs the frontend; yt-dlp also uses it to read YouTube pages. **ffmpeg** on PATH is needed for local files and downloads.
 4. **YouTube cookies** — required to bypass age-restriction and 429 rate limits. Export via "Get cookies.txt LOCALLY" Chrome extension into `app/data/www.youtube.com_cookies.txt`.
-5. **faster-whisper** *(optional, for STT)* — install via pip if you want local audio transcription:
-   ```
-   pip install faster-whisper
-   ```
+5. **Speech-to-text engines** (Whisper and Qwen3-ASR) — installed together with the backend; models are downloaded in Settings → STT.
    GPU support requires CUDA Toolkit 12.x and matching cuDNN libraries. Without it, Whisper falls back to CPU automatically.
 
 ### First-time setup in the web UI
@@ -54,7 +49,7 @@ YT Summarizer extracts a YouTube video's subtitles, cleans them up with a local 
 After launching the app, open **Settings → General** and fill in:
 
 - **Ollama URL** — usually `http://localhost:11434`
-- **yt-dlp path** — full path to your `yt-dlp` executable (leave blank if using bundled)
+- **yt-dlp path** — `yt-dlp` (the one installed with the backend) or the full path to another copy
 - **Cookies path** — path to your exported cookies file (or upload via the **Upload** button)
 
 Then go to **Settings → AI Cleanup** and **Settings → Summarization** and pick a model for each stage. Without a model selected, those stages will be skipped.
@@ -106,7 +101,6 @@ Summarization automatically picks a mode based on text length and whether the vi
 | 📄 **Short** | text < 24,000 chars | Single-pass |
 | 📑 **Long** | text ≥ 24,000 chars, no chapters | Map-Reduce |
 | 📚 **Long Structured** | text ≥ 24,000 chars, has YouTube chapters | Full Extract |
-| 📕 **XL** (planned, Epic 18) | text > 50,000 chars, no chapters | Hierarchical Map-Reduce |
 
 This classification is shown as a label on the History page so you can see at a glance how each video will be processed.
 
@@ -126,7 +120,6 @@ When you trigger summarization, the backend picks the mode using these rules in 
 | Single-pass | 1 | High (5-7 bullets) | No | Short videos, single-topic clips |
 | Map-Reduce | N MAP + 1 REDUCE | Medium | Sometimes | Long tutorials without chapters |
 | Full Extract | N (one per chapter) | None (lossless) | Yes (`## ` headings) | Courses, lectures with chapters |
-| Hierarchical | N MAP + M intermediate REDUCE + 1 final REDUCE | Medium | Sometimes | Very long flat content (planned) |
 
 The active mode is shown in the Summary tab meta line:
 - Single-pass: `Summarized in 4:12 · qwen2.5:7b`
@@ -225,7 +218,7 @@ Download the video or audio file of any YouTube video directly from the app.
 
 Default format and quality can be set in **Settings → General → Download defaults**.
 
-### Benchmark — model comparison (Epic 26)
+### Benchmark — model comparison
 
 Compare 2–4 models side by side on the same input text. From the Result page → **⚖ Benchmark** button → select models → Run.
 
@@ -313,7 +306,7 @@ Settings → General → **File Storage** controls the lifecycle of uploaded loc
 | **Ollama URL** | URL of your local Ollama instance. Default: `http://localhost:11434` |
 | **yt-dlp path** | Full path to the `yt-dlp` executable |
 | **Cookies path** | Path to YouTube cookies file (Netscape format). Required to avoid 429 errors |
-| **Parallel workers** *(Epic 29)* | Number of paragraphs/chunks processed in parallel. Default 1. Must match `OLLAMA_NUM_PARALLEL` on your Ollama server for actual speedup |
+| **Parallel workers** | Number of paragraphs/chunks processed in parallel. Default 1. Must match `OLLAMA_NUM_PARALLEL` on your Ollama server for actual speedup |
 | **Boxed layout** | Wraps the entire app in a centered rounded container with shadow. Best on large or ultrawide monitors. Toggle persists in localStorage. |
 
 ### AI Cleanup tab
@@ -323,7 +316,7 @@ Settings → General → **File Storage** controls the lifecycle of uploaded loc
 | **Model** | Ollama model used for cleanup. No default — must be selected |
 | **System prompt** | Role-setting message sent first to the LLM |
 | **User prompt template** | Per-paragraph prompt. `{text}` is replaced with the paragraph content |
-| **Reset to defaults** | Restores hardcoded prompts (useful after Epic 25 heading-preservation update) |
+| **Reset to defaults** | Restores the built-in prompts |
 
 ### Summarization tab
 
@@ -387,7 +380,7 @@ Likely all MAP chunks failed (model timeout, OOM, or unloaded). Check backend lo
 
 ### Backend says "Backend unreachable" in StatusBar
 
-Backend process died. Check the terminal where you started uvicorn. Most common cause: port `8001` already in use, or `init_db()` failed due to a corrupted DB file (restore from `*.sqlite.bak`).
+Backend process died. Check the terminal where you started uvicorn. Most common cause: port `9010` already in use, or `init_db()` failed due to a corrupted DB file (restore from `*.sqlite.bak`).
 
 ### Frontend shows white page after a deploy
 
@@ -404,7 +397,7 @@ A: No. LLM work is local via Ollama. Only yt-dlp talks to YouTube (to download s
 A: Subtitle extraction works without Ollama. Cleanup and summarization require a running Ollama instance. Without it, those tabs are greyed out.
 
 **Q: Can I run this in Docker?**  
-A: Yes. `docker compose up --build` from the project root. Note: Ollama must be accessible from inside the container — point `Ollama URL` to your host's IP, not `localhost`.
+A: Yes. `docker compose up --build` from the project root. Note: Ollama must be accessible from inside the container — set `OLLAMA_URL=http://host.docker.internal:11434` in `.env`, not `localhost`.
 
 **Q: How do I add a new prompt for cleanup?**  
 A: Settings → AI Cleanup → edit the **User prompt template**. Use `{text}` as the placeholder for the paragraph being processed. Save.

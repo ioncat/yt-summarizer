@@ -87,10 +87,6 @@ Thumbs.db
 *.swo
 
 # ========================
-# Private / internal docs
-# ========================
-
-# ========================
 # Claude Code local config
 # ========================
 .claude/

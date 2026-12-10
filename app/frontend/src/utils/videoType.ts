@@ -28,7 +28,7 @@ export function classifyVideo(
     return { key: 'long_structured', label: 'Long Structured', emoji: '📚', mode: 'full_extract' }
   }
   if (charCount > XL_THRESHOLD) {
-    return { key: 'xl', label: 'XL', emoji: '📕', mode: 'hierarchical (planned)' }
+    return { key: 'xl', label: 'XL', emoji: '📕', mode: 'map-reduce' }
   }
   return { key: 'long', label: 'Long', emoji: '📑', mode: 'map-reduce' }
 }

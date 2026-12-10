@@ -61,7 +61,7 @@ export function ErrorBanners({ result, activeTab, downloadError, setDownloadErro
             {activeTab === 'summary' && (result.summary_status === 'failed' || summaryError) && (
               <div className="bg-error-container border border-error/30 rounded-lg px-4 py-3">
                 <p className="text-body-sm text-on-error-container">
-                  {summaryError || result.summary_error || 'Summarization failed. Possible causes: Ollama not running, no model selected, or a stage timed out. For very long texts try a stronger model or wait for hierarchical map-reduce.'}
+                  {summaryError || result.summary_error || 'Summarization failed. Possible causes: Ollama not running, no model selected, or a stage timed out. For very long texts try a stronger model.'}
                 </p>
               </div>
             )}

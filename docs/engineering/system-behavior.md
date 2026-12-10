@@ -1,5 +1,6 @@
 # System Behavior — YT Summarizer
 
+How the system works: the processing pipeline, the life of each task and stage, and the states of the result page.
 
 ---
 

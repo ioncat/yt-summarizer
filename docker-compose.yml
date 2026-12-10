@@ -4,9 +4,9 @@ services:
       context: ./app/backend
       dockerfile: Dockerfile
     ports:
-      - "9010:9010"
+      - "127.0.0.1:9010:9010"
     volumes:
-      - ./app/data:/app/data
+      - ./app/data:/data          # the backend keeps its data next to its own folder: ../data
       - stt_models:/root/.cache/huggingface/hub
     env_file:
       - .env
@@ -19,7 +19,7 @@ services:
       context: ./app/frontend
       dockerfile: Dockerfile
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     depends_on:
       - backend
     env_file:

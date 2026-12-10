@@ -585,7 +585,7 @@ export async function getAllBenchmarks(): Promise<BenchmarkGroup[]> {
 }
 
 // ---------------------------------------------------------------------------
-// Queue (Epic 34)
+// Queue
 // ---------------------------------------------------------------------------
 
 export interface QueueItem {

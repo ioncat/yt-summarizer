@@ -1,4 +1,4 @@
-// Safety checks of the e2e run (PLAN.md section 2). A failed guard stops the run before any test.
+// Safety checks of the e2e run (see README.md). A failed guard stops the run before any test.
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';

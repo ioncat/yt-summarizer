@@ -1,112 +1,134 @@
 # YT Summarizer
 
-AI tool for YouTube: extract, clean, summarize video content — and chat with the content.
+Turns any YouTube video or local recording into a clean transcript, a short summary and a mind map, and lets you ask questions about it. Everything runs on your own computer with a local LLM.
 
-## Watch or Skip
+## Watch or skip
 
 Video is expensive to evaluate:
 
-- A 10-minute video can take 10 minutes just to judge.
-- Titles and thumbnails rarely show the real substance.
-- Intros, delivery, pacing, filler, and repetition add cognitive load.
+- a 10-minute video can take 10 minutes just to judge;
+- titles and thumbnails rarely show the real substance;
+- intros, pacing, filler and repetition add cognitive load.
 
-YT Summarizer gives you a short AI summary of any YouTube video or local audio/video file, so you can:
+YT Summarizer turns that guess into a quick, informed decision: read the core idea first, then decide whether the full video deserves your time. It works for your own recordings, podcasts and lectures too.
 
-- understand the core idea quickly;
-- decide whether the full video deserves your attention;
-- skip low-value content without spending time on it;
-- transcribe and summarize your own recordings, podcasts, or lectures.
+<img src="docs/screenshots/yt-main.png" width="800" alt="Main screen: add a link and choose what to run">
 
-The goal: turn a watch-or-skip guess into a fast, informed decision.
+<img src="docs/screenshots/yt-summary.png" width="800" alt="Result page: the summary of a video, with the chat bar">
 
-→ **[Quick Start Guide](docs/guides/quick-start-guide.md)** — minimal setup to try it out  
-→ **[User Guide](docs/guides/USER_GUIDE.md)** — features, settings, troubleshooting, FAQ  
-→ **[System Behavior](docs/engineering/system-behavior.md)** — pipeline activity diagram + state diagrams (Mermaid)
+<img src="docs/screenshots/yt-diagram.png" width="800" alt="Result page: the mind map of a video">
 
-<img src="docs/screenshots/yt-main.png" width="800" alt="Main application screen — add link and start pipeline">
+## How it works
 
-<img src="docs/screenshots/yt-summary.png" width="800" alt="Result page — summary tab with meta and chat bar">
-
-<img src="docs/screenshots/yt-diagram.png" width="800" alt="Pipeline architecture diagram">
-
----
-
-If you care about reducing cognitive load and saving time in the age of information overload, you might also find this useful:  
-**[llm-onpage-summarizer](https://github.com/ioncat/llm-onpage-summarizer)** — summarize any web page with a local LLM, right in your browser.
-
----
-
-## Pipeline
-
-```
-YouTube URL  → Extract     → Format → AI Cleanup → Summarize → Chat Q&A
-                  ↓             ↓          ↓            ↓
-              metadata      paragraphs  cleaned    summary
-              + VTT         + chapters  text       (Single / Map-Reduce / Full Extract)
-
-Local file   → Transcribe  → Format → AI Cleanup → Summarize → Chat Q&A
-(MP3/MP4/…)    (Whisper)
+```mermaid
+flowchart LR
+    URL([YouTube link]) --> E["Subtitles<br>yt-dlp"]
+    FILE([Local audio or video]) --> W["Speech to text<br>Whisper or Qwen3-ASR"]
+    E --> F["Paragraphs<br>and chapters"]
+    W --> F
+    F --> C["AI cleanup"]
+    C --> S["Summary"]
+    S --> M["Mind map"]
+    S --> Q["Chat"]
 ```
 
-Each stage's output is stored separately in SQLite and shown as its own tab: **Subtitles · Cleaned · Summary · Mind Map · Chat**.
+Every stage is one step of a single durable queue. Its output is stored separately in SQLite and shown in its own tab, so any stage can be repeated without redoing the others.
 
-**Key features:**
-- **AI via Ollama** — connect any local or remote LLM
-- **Speech-to-Text** — transcribe local audio/video files with faster-whisper (GPU/CPU)
-- **Local file upload** — drag-and-drop MP3/MP4/WAV/MKV and more; re-transcribe with a different Whisper model
-- **Direct download** — download video (MP4) or audio (MP3) from any URL without subtitle extraction
-- **Auto language detection** — picks original video language from yt-dlp metadata
-- **Chapter-aware formatting** — preserves YouTube creator's chapter structure
-- **Multiple processing modes** — Single-pass / Map-Reduce / Full Extract, auto-selected by text length and structure
-- **Processing queue** — bulk URL submission, durable background processing, auto-resume on restart
-- **Mind map** — generate structured mind map from summary via LLM
-- **Benchmark page** — compare 2–4 models side by side on same content
-- **Chat Q&A** — ask follow-up questions with full video context
-- **Completion notifications** — tab title + browser notification when pipeline finishes
+Long texts need a different approach than short ones, so the app picks the mode itself:
 
-See the [User Guide](docs/guides/USER_GUIDE.md) for details on each feature.
+| Text | Mode | What you get |
+|---|---|---|
+| Under 24,000 characters | Single pass | 5 to 7 bullet points |
+| Longer, no chapters | Map-Reduce | Thematic sections, condensed |
+| Longer, with chapters | Full Extract | Every chapter kept, nothing merged away |
 
----
+## Features
 
-## Tech Stack
+- **Local AI** through [Ollama](https://ollama.com): no API keys, texts never leave the machine
+- **Speech to text** for MP3, MP4, WAV, MKV and more, on GPU or CPU
+- **Queue**: one link or a list, live progress, stop, retry, resume after a restart
+- **Chapters** from the video are kept through cleanup and summary
+- **Mind map** generated from the summary
+- **Chat** about the video, with the full text as context
+- **Benchmark**: 2 to 4 models side by side on the same text
+- **History** with search by title, channel or words inside the texts
+- **Download** of video (MP4) or audio (MP3)
+- **MCP server**: Claude Desktop, Claude Code and other agents can use it as a tool
 
-| Component | Technology |
+## Quick start
+
+You need Python 3.12+, Node.js 18+, [ffmpeg](https://ffmpeg.org) and [Ollama](https://ollama.com) with at least one model.
+
+```bash
+git clone https://github.com/ioncat/yt-summarizer.git
+cd yt-summarizer
+cp .env.example .env
+
+# terminal 1: backend, http://localhost:9010
+cd app/backend
+python -m venv .venv
+.venv\Scripts\activate          # Linux / macOS: source .venv/bin/activate
+pip install -r requirements.txt
+uvicorn main:app --host 127.0.0.1 --port 9010
+
+# terminal 2: frontend, http://localhost:3000
+cd app/frontend
+npm install
+npm run dev
+```
+
+Then open http://localhost:3000, go to **Settings** and choose a model for cleanup and for summaries.
+
+- [Quick start guide](docs/guides/quick-start-guide.md): the same with YouTube cookies, speech to text and Docker
+- [User guide](docs/guides/USER_GUIDE.md): every feature and setting, troubleshooting, FAQ
+- [MCP setup](docs/guides/MCP_SETUP.md): connect it to Claude
+- [System behavior](docs/engineering/system-behavior.md): pipeline and state diagrams
+
+## Tech stack
+
+| Part | Technology |
 |---|---|
-| Frontend | React + TypeScript + Vite + Tailwind CSS v4 |
-| Backend | Python + FastAPI |
+| Frontend | React, TypeScript, Vite, Tailwind CSS |
+| Backend | Python, FastAPI, SQLAlchemy (async) |
+| Storage | SQLite |
 | LLM | Ollama |
-| Subtitle extraction | yt-dlp |
-| Speech-to-Text | faster-whisper (CUDA/CPU) |
-| Database | SQLite (async via aiosqlite) |
+| Video | yt-dlp, ffmpeg |
+| Speech to text | faster-whisper, Qwen3-ASR |
+| Agents | MCP server (stdio) |
 
----
+```
+app/backend/        API, the queue worker, all processing stages, tests
+app/frontend/       the web app and its tests
+app/mcp_server.py   the MCP server
+app/data/           your data: database, uploads, cookies (never committed)
+e2e/                end-to-end tests
+tools/              database backup and diagnostics
+```
 
-## API
+The API is described at http://localhost:9010/docs while the backend runs.
 
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| POST | `/api/process` | Submit YouTube URL + language |
-| POST | `/api/process/file` | Upload local audio/video file for transcription |
-| GET | `/api/status/{task_id}` | Poll processing status (includes STT segment progress) |
-| GET | `/api/result/{video_id}` | Get all data for a video |
-| POST | `/api/result/{video_id}/cleanup` | Trigger AI cleanup |
-| DELETE | `/api/result/{video_id}/cleanup` | Cancel cleanup |
-| POST | `/api/result/{video_id}/summary` | Trigger AI summarization |
-| DELETE | `/api/result/{video_id}/summary` | Cancel summarization |
-| POST | `/api/result/{video_id}/mindmap` | Generate mind map |
-| POST | `/api/result/{video_id}/reextract` | Re-extract subtitles or re-transcribe local file |
-| POST | `/api/queue/bulk` | Add URLs to processing queue |
-| GET | `/api/queue` | Queue items with live progress |
-| DELETE | `/api/queue/{id}` | Remove pending item |
-| POST | `/api/benchmark/run` | Run N-model benchmark |
-| GET | `/api/history` | Paginated history (includes source badge info) |
-| GET | `/api/settings` | All settings (app + cleanup + summarization + STT) |
-| PUT | `/api/settings/app` | Save app settings |
-| GET | `/api/models` | Available Ollama models |
-| GET | `/api/stt/models` | Available Whisper models with download status |
-| POST | `/api/stt/models/{name}/download` | Download a Whisper model |
-| DELETE | `/api/stt/models/{name}` | Remove a downloaded Whisper model |
-| GET | `/api/health` | Backend + Ollama status |
+## Tests
 
+```bash
+cd app/backend && python -m pytest -q          # backend
+cd app && python -m pytest -q tests            # MCP server
+cd app/frontend && npm test                    # frontend
+cd e2e && npm install && npm test              # end to end, Windows; see e2e/README.md
+```
 
----
+None of them needs a GPU, a model or YouTube, and none touches your data.
+
+## Privacy and safety
+
+- The backend listens on `127.0.0.1` only. It has no sign-in: do not expose it to a network.
+- Your texts stay on your computer. The app goes online for the video you asked for, for the models you download, to check for a newer yt-dlp, and for its web fonts (Google Fonts).
+- Your cookies file gives access to your YouTube account. It stays in `app/data/`, which git ignores.
+- Use the tool for content you have the right to access, within the terms of the site it comes from.
+
+## Related
+
+**[llm-onpage-summarizer](https://github.com/ioncat/llm-onpage-summarizer)**: summarize any web page with a local LLM, right in the browser.
+
+## License
+
+[MIT](LICENSE)
